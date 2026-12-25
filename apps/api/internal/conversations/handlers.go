@@ -41,7 +41,11 @@ type Conversation struct {
 }
 
 const selectConversation = `c.id,c.whatsapp_account_id,a.name,c.chat_id,
-	COALESCE(g.subject,ct.display_name,(SELECT NULLIF(regexp_replace(mn.sender_name, '@(c\\.us|s\\.whatsapp\\.net)
+	COALESCE(g.subject,ct.display_name,
+		(SELECT NULLIF(split_part(mn.sender_name, '@', 1), '') FROM messages mn
+		 WHERE mn.whatsapp_account_id=c.whatsapp_account_id AND mn.chat_id=c.chat_id AND mn.direction='inbound'
+		 ORDER BY mn.sent_at DESC,mn.id DESC LIMIT 1),
+		NULLIF(split_part(c.chat_id, '@', 1), ''),c.chat_id),c.group_id,c.contact_id,
 	c.assigned_user_id,COALESCE(u.name,''),c.department_id,COALESCE(d.name,''),
 	c.status,c.unread_count,c.last_message_id,COALESCE(m.body,''),COALESCE(m.direction,''),
 	c.last_message_at,c.updated_at`
