@@ -50,7 +50,7 @@ func main() {
 		Handler:           httpserver.NewRouter(db, redis, cfg.AppEnv == "production", openWAClient, cfg.OpenWAWebhookURL, cfg.OpenWAWebhookSecret),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
