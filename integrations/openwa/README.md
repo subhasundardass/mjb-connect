@@ -7,7 +7,7 @@ MJB Connect uses the upstream OpenWA gateway as a separate service. The Go API d
 Deploy the upstream project using its official instructions:
 
 - Repository: https://github.com/rmyndharis/OpenWA
-- Installation guide: https://docs.open-wa.org/self-hosting/installation
+- Installation guide: https://docs.open-wa.org/
 - API documentation: https://docs.open-wa.org/api
 
 Keep the gateway private to the application network. Do not expose its API key to the browser.
