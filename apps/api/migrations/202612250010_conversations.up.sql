@@ -25,20 +25,14 @@ WITH latest AS (
         id, organization_id, whatsapp_account_id, chat_id, group_id, contact_id, sent_at
     FROM messages
     ORDER BY whatsapp_account_id, chat_id, sent_at DESC, id DESC
-), unread AS (
-    SELECT organization_id, whatsapp_account_id, chat_id,
-           COUNT(*) FILTER (WHERE direction='inbound')::integer AS unread_count
-    FROM messages
-    GROUP BY organization_id, whatsapp_account_id, chat_id
 )
 INSERT INTO conversations (
     organization_id, whatsapp_account_id, chat_id, group_id, contact_id,
     last_message_id, last_message_at, unread_count
 )
 SELECT l.organization_id, l.whatsapp_account_id, l.chat_id, l.group_id, l.contact_id,
-       l.id, l.sent_at, u.unread_count
+       l.id, l.sent_at, 0
 FROM latest l
-JOIN unread u USING (organization_id, whatsapp_account_id, chat_id)
 ON CONFLICT (whatsapp_account_id, chat_id) DO NOTHING;
 
 CREATE INDEX conversations_org_activity_idx
