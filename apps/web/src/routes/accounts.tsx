@@ -15,7 +15,7 @@ function findQR(value: unknown, depth = 0): string {
   if (depth > 4 || value == null) return "";
   if (typeof value === "string") {
     const trimmed = value.trim();
-    return /^(data:image\//i.test(trimmed) || /^[A-Za-z0-9+/=\r\n]{100,}$/.test(trimmed) || trimmed.startsWith("https://") || trimmed.startsWith("http://"))
+    return (trimmed.startsWith("data:image/") || /^[A-Za-z0-9+/=\\r\\n]{100,}$/.test(trimmed) || trimmed.startsWith("https://") || trimmed.startsWith("http://"))
       ? (trimmed.startsWith("data:") || trimmed.startsWith("http") ? trimmed : `data:image/png;base64,${trimmed.replace(/\s/g, "")}`)
       : "";
   }
