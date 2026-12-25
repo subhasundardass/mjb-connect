@@ -18,6 +18,29 @@ CREATE TABLE conversations (
     UNIQUE (whatsapp_account_id, chat_id)
 );
 
+
+-- Backfill conversations from messages already received before this migration.
+WITH latest AS (
+    SELECT DISTINCT ON (whatsapp_account_id, chat_id)
+        id, organization_id, whatsapp_account_id, chat_id, group_id, contact_id, sent_at
+    FROM messages
+    ORDER BY whatsapp_account_id, chat_id, sent_at DESC, id DESC
+), unread AS (
+    SELECT organization_id, whatsapp_account_id, chat_id,
+           COUNT(*) FILTER (WHERE direction='inbound')::integer AS unread_count
+    FROM messages
+    GROUP BY organization_id, whatsapp_account_id, chat_id
+)
+INSERT INTO conversations (
+    organization_id, whatsapp_account_id, chat_id, group_id, contact_id,
+    last_message_id, last_message_at, unread_count
+)
+SELECT l.organization_id, l.whatsapp_account_id, l.chat_id, l.group_id, l.contact_id,
+       l.id, l.sent_at, u.unread_count
+FROM latest l
+JOIN unread u USING (organization_id, whatsapp_account_id, chat_id)
+ON CONFLICT (whatsapp_account_id, chat_id) DO NOTHING;
+
 CREATE INDEX conversations_org_activity_idx
     ON conversations (organization_id, status, last_message_at DESC NULLS LAST, id DESC);
 CREATE INDEX conversations_org_assignee_idx
