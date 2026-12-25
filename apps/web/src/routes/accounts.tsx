@@ -56,6 +56,7 @@ function AccountsRoute() {
   const [notice, setNotice] = useState("");
   const [qr, setQr] = useState("");
   const [qrAccount, setQrAccount] = useState("");
+  const [qrAccountId, setQrAccountId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -92,35 +93,48 @@ function AccountsRoute() {
     } finally { setSaving(false); }
   }
 
+  useEffect(() => {
+    if (qrAccountId === null) return;
+    let active = true;
+    let timer: number | undefined;
+    const checkConnection = async () => {
+      const statusResult = await api.get<unknown>(`/accounts/${qrAccountId}/connection`).catch(() => null);
+      const status = connectionStatus(statusResult);
+      if (["ready", "connected", "authenticated"].includes(status)) {
+        if (!active) return;
+        setQr("");
+        setQrAccountId(null);
+        setNotice(`${qrAccount} is connected to WhatsApp.`);
+        await loadAccounts().catch(() => undefined);
+        return;
+      }
+      if (["failed", "error", "action_required"].includes(status)) {
+        if (!active) return;
+        setQrAccountId(null);
+        setQr("");
+        setError(`WhatsApp session needs attention (${status}). Please try connecting again.`);
+        await loadAccounts().catch(() => undefined);
+        return;
+      }
+      try {
+        const qrResult = await api.get<QRResponse>(`/accounts/${qrAccountId}/qr`);
+        const image = findQR(qrResult);
+        if (active && image) setQr(image);
+      } catch {
+        // OpenWA returns an error until the QR is ready; retry on the next poll.
+      }
+      await loadAccounts().catch(() => undefined);
+      if (active) timer = window.setTimeout(() => void checkConnection(), 2500);
+    };
+    void checkConnection();
+    return () => { active = false; if (timer !== undefined) window.clearTimeout(timer); };
+  }, [qrAccountId, qrAccount, loadAccounts]);
+
   async function connect(account: WhatsAppAccount) {
     setBusyId(account.id); setError(""); setNotice(""); setQr(""); setQrAccount(account.name);
     try {
       await api.post(`/accounts/${account.id}/connect`);
-      // OpenWA can take a few seconds to start Chromium and make its QR available.
-      for (let attempt = 0; attempt < 24; attempt += 1) {
-        const [statusResult] = await Promise.all([
-          api.get<unknown>(`/accounts/${account.id}/connection`).catch(() => null),
-          loadAccounts().catch(() => undefined),
-        ]);
-        const status = connectionStatus(statusResult);
-        if (["ready", "connected", "authenticated"].includes(status)) {
-          await loadAccounts();
-          setNotice(`${account.name} is connected to WhatsApp.`);
-          return;
-        }
-        try {
-          const qrResult = await api.get<QRResponse>(`/accounts/${account.id}/qr`);
-          const image = findQR(qrResult);
-          if (image) { setQr(image); return; }
-        } catch {
-          // QR is not ready yet; keep checking while the session initializes.
-        }
-        if (["failed", "error", "action_required"].includes(status)) {
-          throw new Error(`WhatsApp session needs attention (${status}). Please retry.`);
-        }
-        await new Promise((resolve) => window.setTimeout(resolve, 1500));
-      }
-      throw new Error("WhatsApp is taking longer than expected to prepare the QR code. Please try Connect again.");
+      setQrAccountId(account.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not start WhatsApp connection");
     } finally {
@@ -234,16 +248,16 @@ function AccountsRoute() {
         </div>
       )}
 
-      {qr && (
+      {qrAccountId !== null && (
         <div className="qr-modal" onMouseDown={(event) => { if (event.target === event.currentTarget) setQr(""); }}>
           <div className="qr-card">
             <button className="modal-close" onClick={() => setQr("")} aria-label="Close QR code"><X size={19} /></button>
             <div className="qr-heading-icon"><QrCode size={21} /></div>
             <h2>Link {qrAccount}</h2>
             <p>Open WhatsApp on your phone, go to <b>Linked devices → Link a device</b>, then scan this QR code.</p>
-            <img src={qr} alt="WhatsApp device-linking QR code" />
-            <div className="qr-security-note">Keep this QR code private. It gives access to this WhatsApp account.</div>
-            <button className="button button-secondary" onClick={() => setQr("")}>Close</button>
+            {qr ? <img src={qr} alt="WhatsApp device-linking QR code" /> : <div className="qr-loading"><LoaderCircle className="spin" size={22} /><span>Preparing your QR code…</span></div>}
+            <div className="qr-security-note">Keep this QR code private. It gives access to this WhatsApp account. The QR refreshes automatically.</div>
+            <button className="button button-secondary" onClick={() => { setQr(""); setQrAccountId(null); }}>Close</button>
           </div>
         </div>
       )}
