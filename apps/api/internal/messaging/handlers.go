@@ -77,6 +77,10 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid webhook payload", http.StatusBadRequest)
 		return
 	}
+	if strings.HasPrefix(event.Event, "message.") && (event.IdempotencyKey == "" || len(event.IdempotencyKey) > 512 || len(event.Data) == 0) {
+		http.Error(w, "Invalid message event", http.StatusBadRequest)
+		return
+	}
 	if event.Event == "message.sent" {
 		if err := h.handleOutboundSent(r, event); err != nil {
 			http.Error(w, "Could not store outbound message event", http.StatusInternalServerError)
