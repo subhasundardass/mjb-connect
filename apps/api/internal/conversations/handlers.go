@@ -77,7 +77,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for rows.Next(){var c Conversation;if err:=rows.Scan(&c.ID,&c.AccountID,&c.AccountName,&c.ChatID,&c.Title,&c.GroupID,&c.ContactID,&c.AssignedUserID,&c.AssignedUserName,&c.DepartmentID,&c.DepartmentName,&c.Status,&c.UnreadCount,&c.LastMessageID,&c.LastMessageBody,&c.LastMessageDirection,&c.LastMessageAt,&c.UpdatedAt);err!=nil{respond(w,500,"Could not read conversations");return};items=append(items,c)}
 	if rows.Err()!=nil{respond(w,500,"Could not read conversations");return}
 	var total int
-	err=h.db.QueryRow(ctx,`SELECT COUNT(*) FROM conversations c WHERE c.organization_id=$1 AND ($2='all' OR c.status=$2) AND ($3=0 OR c.whatsapp_account_id=$3) AND ($4='' OR c.chat_id ILIKE '%'||$4||'%') AND (NOT $5 OR c.unread_count>0)`,user.OrganizationID,status,accountID,search,unread).Scan(&total)
+	err=h.db.QueryRow(ctx,`SELECT COUNT(*) FROM conversations c WHERE c.organization_id=$1 AND ($2='all' OR c.status=$2) AND ($3=0 OR c.whatsapp_account_id=$3) AND ($4='' OR c.chat_id ILIKE '%'||$4||'%') AND (NOT $5 OR c.unread_count>0) AND ($6='' OR ($6='me' AND c.assigned_user_id=$7) OR ($6='unassigned' AND c.assigned_user_id IS NULL) OR ($6 NOT IN ('me','unassigned') AND c.assigned_user_id::text=$6))`,user.OrganizationID,status,accountID,search,unread,assignee,user.ID).Scan(&total)
 	if err!=nil{respond(w,500,"Could not count conversations");return}
 	jsonResponse(w,200,map[string]any{"conversations":items,"pagination":map[string]int{"limit":limit,"offset":offset,"total":total}})
 }
