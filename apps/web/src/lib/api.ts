@@ -43,7 +43,7 @@ export type Conversation = {
   last_message_direction: string; last_message_at?: string; updated_at: string;
 };
 export type Message = {
-  id: number; account_id: number; chat_id: string; sender_name?: string;
+  id: number; account_id: number; chat_id: string; sender_jid?: string; sender_name?: string;
   direction: "inbound" | "outbound"; type: string; body: string; status: string; sent_at: string;
   error_message?: string;
 };
