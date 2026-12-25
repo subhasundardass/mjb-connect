@@ -3,7 +3,8 @@ package groups
 import (
  "context"
  "encoding/json"
- "errors"\n "log"
+ "errors"
+ "log"
  "net/http"
  "strconv"
  "strings"
