@@ -96,6 +96,10 @@ func (h *Handler) SetAccess(w http.ResponseWriter, r *http.Request) {
 		respond(w, http.StatusBadRequest, "Request must contain one JSON object")
 		return
 	}
+	if input.UserIDs == nil {
+		respond(w, http.StatusBadRequest, "user_ids must be an array; use an empty array to remove all assignments")
+		return
+	}
 
 	seen := make(map[int64]struct{}, len(input.UserIDs))
 	for _, id := range input.UserIDs {
