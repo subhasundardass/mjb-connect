@@ -3,6 +3,7 @@ package messaging
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
