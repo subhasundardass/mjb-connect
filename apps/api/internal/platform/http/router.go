@@ -110,6 +110,8 @@ func NewRouter(
 		r.With(authHandler.RequirePermission("groups.read")).Get("/", groupHandler.List)
 		r.With(authHandler.RequirePermission("groups.read")).Get("/{groupID}", groupHandler.Get)
 		r.With(authHandler.RequirePermission("groups.read")).Get("/{groupID}/members", groupHandler.Members)
+		r.With(authHandler.RequirePermission("groups.assign")).Get("/{groupID}/access", groupHandler.Access)
+		r.With(authHandler.RequirePermission("groups.assign")).Put("/{groupID}/access", groupHandler.SetAccess)
 		r.With(authHandler.RequirePermission("groups.manage")).Post("/{groupID}/sync-members", groupHandler.SyncMembers)
 	})
 
