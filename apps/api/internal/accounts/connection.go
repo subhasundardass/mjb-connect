@@ -99,6 +99,7 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not start OpenWA session"})
 			return
 		}
+		sessionStatus = "initializing"
 	}
 
 	// OpenWA requires a running session before its webhook can be registered.
