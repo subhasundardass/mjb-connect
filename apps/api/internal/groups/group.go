@@ -118,8 +118,6 @@ func(h *Handler)SyncMembers(w http.ResponseWriter,r *http.Request){
   // WhatsApp direct-chat JIDs contain a phone number. LID JIDs do not,
   // so they are retained as group members but cannot safely create contacts.
   if phone, validPhone := contactPhoneFromJID(memberID); validPhone {
-    digits := strings.TrimPrefix(phone, "+")
-    phone := "+" + digits
     name := strings.TrimSpace(p.Name)
     if name == "" { name = phone }
     if utf8.RuneCountInString(name) > 200 { name = string([]rune(name)[:200]) }
@@ -141,6 +139,7 @@ func(h *Handler)SyncMembers(w http.ResponseWriter,r *http.Request){
     if result.RowsAffected() > 0 { contactsLinked++ }
   }
  }
+ if len(ids)==0 { respond(w,502,"OpenWA returned no valid participant IDs; existing members were not changed");return }
  _,err=tx.Exec(ctx,`UPDATE group_members SET left_at=NOW(),updated_at=NOW() WHERE group_id=$1 AND left_at IS NULL AND NOT(external_jid=ANY($2::text[]))`,id,ids)
  if err!=nil{respond(w,500,"Could not update departed members");return}
  if err=tx.Commit(ctx);err!=nil{respond(w,500,"Could not complete member sync");return}
