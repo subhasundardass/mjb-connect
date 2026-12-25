@@ -51,3 +51,5 @@
 .spin{animation:account-spin 1s linear infinite}
 @keyframes account-spin{to{transform:rotate(360deg)}}
 @media(max-width:760px){.account-page-actions{gap:5px}.account-page-actions .button{padding:0 8px;font-size:10px}.account-help{padding:12px}.account-card{min-width:0}}
+
+.qr-loading{width:232px;height:232px;margin:12px auto;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;border:1px dashed #dce5e9;border-radius:8px;background:#f8fafb;color:#7c8998;font-size:11px}
