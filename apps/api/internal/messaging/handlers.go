@@ -163,6 +163,9 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if senderName == "" {
 		senderName = senderJID
+		if strings.HasSuffix(senderName, "@c.us") || strings.HasSuffix(senderName, "@s.whatsapp.net") {
+			senderName = "+" + strings.SplitN(senderName, "@", 2)[0]
+		}
 	}
 	if len([]rune(senderName)) > 200 {
 		senderName = string([]rune(senderName)[:200])
