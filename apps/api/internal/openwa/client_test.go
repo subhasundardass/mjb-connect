@@ -34,3 +34,30 @@ func TestCreateSessionRejectsGatewayError(t *testing.T) {
 		t.Fatal("CreateSession() expected an error")
 	}
 }
+
+
+func TestListGroups(t *testing.T) {
+ server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+  if r.Method != http.MethodGet || r.URL.Path != "/api/sessions/session-1/groups" { t.Errorf("unexpected request: %s %s",r.Method,r.URL.String()) }
+  if r.Header.Get("X-API-Key") != "test-key" { t.Error("missing OpenWA API key") }
+  if r.URL.Query().Get("limit") != "1000" || r.URL.Query().Get("offset") != "0" { t.Errorf("unexpected pagination: %s",r.URL.RawQuery) }
+  _, _ = w.Write([]byte(`[{"id":"12345@g.us","name":"Operations","linkedParentJID":null}]`))
+ }))
+ defer server.Close()
+ client:=NewClient(server.URL,"test-key")
+ groups,err:=client.ListGroups(context.Background(),"session-1")
+ if err!=nil { t.Fatal(err) }
+ if len(groups)!=1 || groups[0].ID!="12345@g.us" || groups[0].Name!="Operations" { t.Fatalf("unexpected groups: %#v",groups) }
+}
+
+func TestGetGroup(t *testing.T) {
+ server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+  if r.Method != http.MethodGet || r.URL.Path != "/api/sessions/session-1/groups/12345@g.us" { t.Errorf("unexpected request: %s %s",r.Method,r.URL.String()) }
+  _, _ = w.Write([]byte(`{"id":"12345@g.us","name":"Operations","description":"Team","isAnnounce":false,"participants":[{"id":"919876543210@c.us","name":"Staff","isAdmin":true}]}`))
+ }))
+ defer server.Close()
+ client:=NewClient(server.URL,"test-key")
+ group,err:=client.GetGroup(context.Background(),"session-1","12345@g.us")
+ if err!=nil { t.Fatal(err) }
+ if group.ID!="12345@g.us" || len(group.Participants)!=1 || !group.Participants[0].IsAdmin { t.Fatalf("unexpected group: %#v",group) }
+}
