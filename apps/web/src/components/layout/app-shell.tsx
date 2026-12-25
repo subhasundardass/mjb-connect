@@ -64,7 +64,20 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </aside>
-      <main className="main-content">{children}</main>
+      <main className="main-content">
+        <div className="mobile-app-header">
+          <div className="mobile-brand"><span className="brand-mark"><MessageCircle size={18} /></span><strong>MJB Connect</strong></div>
+          <div className="mobile-user" title={user.name}>{initials(user.name)}</div>
+        </div>
+        {children}
+      </main>
+      <nav className="mobile-bottom-nav" aria-label="Main navigation">
+        {navigation.map(({ to, label, icon: Icon }) => (
+          <Link key={to} to={to} aria-label={label} className={pathname.startsWith(to) ? "mobile-nav-link active" : "mobile-nav-link"}>
+            <Icon size={19} /><span>{label === "WhatsApp accounts" ? "Accounts" : label === "Message Wall" ? "Wall" : label}</span>
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }
