@@ -31,15 +31,19 @@ function GroupsRoute() {
     let active = true;
     Promise.all([
       api.get<{ groups: ChatGroup[] }>("/groups?limit=100"),
-      api.get<{ accounts: WhatsAppAccount[] }>("/accounts?limit=100"),
       api.get<{ permissions: string[] }>("/auth/permissions"),
     ])
-      .then(async ([groupResult, accountResult, permissionResult]) => {
+      .then(async ([groupResult, permissionResult]) => {
         if (!active) return;
         setItems(groupResult.groups);
-        setAccounts(accountResult.accounts);
-        const connected = accountResult.accounts.find((account) => account.status === "connected");
-        if (connected) setAccountID(String(connected.id));
+        if (permissionResult.permissions.includes("accounts.read")) {
+          const accountResult = await api.get<{ accounts: WhatsAppAccount[] }>("/accounts?limit=100");
+          if (active) {
+            setAccounts(accountResult.accounts);
+            const connected = accountResult.accounts.find((account) => account.status === "connected");
+            if (connected) setAccountID(String(connected.id));
+          }
+        }
         const allowed = permissionResult.permissions.includes("groups.assign");
         setCanAssign(allowed);
         if (allowed) {
@@ -270,9 +274,9 @@ function GroupsRoute() {
           ) : null}
         </div>
         {accessGroup && (
-          <div className="modal-backdrop" role="presentation" onClick={() => setAccessGroup(null)}>
-            <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="group-access-title" onClick={(event) => event.stopPropagation()}>
-              <header className="modal-header">
+          <div className="contact-modal" role="presentation" onClick={() => setAccessGroup(null)}>
+            <section className="contact-dialog group-access-dialog" role="dialog" aria-modal="true" aria-labelledby="group-access-title" onClick={(event) => event.stopPropagation()}>
+              <header className="contact-dialog-header">
                 <div><p className="eyebrow">GROUP SECURITY</p><h2 id="group-access-title">Manage group access</h2><p className="muted">{accessGroup.subject}</p></div>
                 <button className="icon-button" onClick={() => setAccessGroup(null)} aria-label="Close">×</button>
               </header>
@@ -287,7 +291,7 @@ function GroupsRoute() {
                 ))}
                 {users.length === 0 && <div className="table-empty">No active users found.</div>}
               </div>
-              <footer className="modal-footer">
+              <footer className="contact-dialog-actions">
                 <button className="button button-secondary" onClick={() => setAccessGroup(null)} disabled={savingAccess}>Cancel</button>
                 <button className="button button-primary" onClick={() => void saveGroupAccess()} disabled={savingAccess}>{savingAccess ? "Saving..." : "Save access"}</button>
               </footer>
