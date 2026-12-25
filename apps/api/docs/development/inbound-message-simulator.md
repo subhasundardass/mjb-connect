@@ -14,7 +14,16 @@ curl -s -b cookies.txt http://localhost:8080/accounts/1
 
 Copy the account's `openwa_session_id` value. Do not share the session key or webhook secret.
 
-The account must already have a non-empty `openwa_session_id`. The simulator does not create WhatsApp accounts or sessions.
+If you have never connected this account to a real OpenWA server, its `openwa_session_id` may be empty. For local development only, assign a simulator session ID directly in PostgreSQL:
+
+```bash
+docker exec postgres psql -U postgres_user -d mjb_connect -c \
+  "UPDATE whatsapp_accounts SET openwa_session_id='sim-session-1' WHERE id=1;"
+```
+
+Use `sim-session-1` for the `-session-id` argument below. Change `id=1` if testing a different account. Do not do this on production data.
+
+The simulator does not create WhatsApp accounts or establish a real WhatsApp session.
 
 ## 2. Send a simulated direct message
 
