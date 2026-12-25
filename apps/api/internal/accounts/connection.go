@@ -89,6 +89,10 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ConnectionHandler) QR(w http.ResponseWriter, r *http.Request) {
+	if !h.configured() {
+		accountJSON(w, http.StatusServiceUnavailable, map[string]string{"error":"OpenWA integration is not configured"})
+		return
+	}
 	a, err := h.loadAccount(r)
 	if errors.Is(err, pgx.ErrNoRows) { accountJSON(w, http.StatusNotFound, map[string]string{"error":"WhatsApp account not found"}); return }
 	if err != nil { accountJSON(w, http.StatusBadRequest, map[string]string{"error":err.Error()}); return }
@@ -101,6 +105,10 @@ func (h *ConnectionHandler) QR(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ConnectionHandler) Status(w http.ResponseWriter, r *http.Request) {
+	if !h.configured() {
+		accountJSON(w, http.StatusServiceUnavailable, map[string]string{"error":"OpenWA integration is not configured"})
+		return
+	}
 	a, err := h.loadAccount(r)
 	if errors.Is(err, pgx.ErrNoRows) { accountJSON(w, http.StatusNotFound, map[string]string{"error":"WhatsApp account not found"}); return }
 	if err != nil { accountJSON(w, http.StatusBadRequest, map[string]string{"error":err.Error()}); return }
@@ -113,6 +121,10 @@ func (h *ConnectionHandler) Status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ConnectionHandler) Disconnect(w http.ResponseWriter, r *http.Request) {
+	if !h.configured() {
+		accountJSON(w, http.StatusServiceUnavailable, map[string]string{"error":"OpenWA integration is not configured"})
+		return
+	}
 	a, err := h.loadAccount(r)
 	if errors.Is(err, pgx.ErrNoRows) { accountJSON(w, http.StatusNotFound, map[string]string{"error":"WhatsApp account not found"}); return }
 	if err != nil { accountJSON(w, http.StatusBadRequest, map[string]string{"error":err.Error()}); return }
