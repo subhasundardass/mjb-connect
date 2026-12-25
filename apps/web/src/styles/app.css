@@ -118,3 +118,14 @@
 .wall-empty strong{font-size:13px;color:#536173}
 .wall-load-more{display:flex;justify-content:center;padding:14px}
 @media(max-width:760px){.wall-toolbar{flex-wrap:wrap}.wall-search{flex-basis:100%}.wall-toolbar select{flex:1;min-width:0}.wall-live{margin-left:auto}.wall-item{padding:12px 9px;gap:7px}.wall-avatar{width:29px;height:29px}.wall-direction{width:23px;height:23px}.wall-message-top strong{font-size:11px}.wall-message-content p{font-size:10px}}
+
+.group-access-dialog{padding:0 20px 20px}
+.group-access-dialog>p{line-height:1.5;margin:14px 2px}
+.group-access-list{max-height:min(48vh,420px);overflow:auto;border:1px solid #e7ebef;border-radius:8px}
+.group-access-user{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #edf0f3;cursor:pointer}
+.group-access-user:last-child{border-bottom:0}
+.group-access-user input{width:15px;height:15px;accent-color:#117b61}
+.group-access-user span{display:flex;flex-direction:column;gap:3px}
+.group-access-user strong{font-size:11px;color:#344054}
+.group-access-user small{font-size:10px;color:#8793a2}
+.group-access-dialog .contact-dialog-actions{justify-content:flex-end;padding-top:15px}
