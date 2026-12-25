@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { RefreshCw, Search, Users, UserRound } from "lucide-react";
 import { AppShell } from "../components/layout/app-shell";
-import { api, ChatGroup, WhatsAppAccount } from "../lib/api";
+import { api, ChatGroup, WhatsAppAccount, User } from "../lib/api";
 
 export const Route = createFileRoute("/groups")({ component: GroupsRoute });
 
@@ -16,6 +16,11 @@ function GroupsRoute() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncingGroupID, setSyncingGroupID] = useState<number | null>(null);
+  const [canAssign, setCanAssign] = useState(false);
+  const [users, setUsers] = useState<User[]>([]);
+  const [accessGroup, setAccessGroup] = useState<ChatGroup | null>(null);
+  const [assignedUserIDs, setAssignedUserIDs] = useState<number[]>([]);
+  const [savingAccess, setSavingAccess] = useState(false);
 
   async function loadGroups() {
     const result = await api.get<{ groups: ChatGroup[] }>("/groups?limit=100");
@@ -27,13 +32,20 @@ function GroupsRoute() {
     Promise.all([
       api.get<{ groups: ChatGroup[] }>("/groups?limit=100"),
       api.get<{ accounts: WhatsAppAccount[] }>("/accounts?limit=100"),
+      api.get<{ permissions: string[] }>("/auth/permissions"),
     ])
-      .then(([groupResult, accountResult]) => {
+      .then(async ([groupResult, accountResult, permissionResult]) => {
         if (!active) return;
         setItems(groupResult.groups);
         setAccounts(accountResult.accounts);
         const connected = accountResult.accounts.find((account) => account.status === "connected");
         if (connected) setAccountID(String(connected.id));
+        const allowed = permissionResult.permissions.includes("groups.assign");
+        setCanAssign(allowed);
+        if (allowed) {
+          const userResult = await api.get<{ users: User[] }>("/auth/users");
+          if (active) setUsers(userResult.users.filter((user) => user.status === "active"));
+        }
       })
       .catch((e) => {
         if (active) setError(e instanceof Error ? e.message : "Could not load groups");
@@ -63,6 +75,34 @@ function GroupsRoute() {
       setError(e instanceof Error ? e.message : "Could not synchronize groups");
     } finally {
       setSyncing(false);
+    }
+  }
+
+  async function openGroupAccess(group: ChatGroup) {
+    setError("");
+    setMessage("");
+    try {
+      const result = await api.get<{ assignments: { user_id: number }[] }>("/groups/" + group.id + "/access");
+      setAssignedUserIDs(result.assignments.map((item) => item.user_id));
+      setAccessGroup(group);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load group access");
+    }
+  }
+
+  async function saveGroupAccess() {
+    if (!accessGroup || savingAccess) return;
+    setSavingAccess(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.put("/groups/" + accessGroup.id + "/access", { user_ids: assignedUserIDs });
+      setMessage("Access updated for " + accessGroup.subject + ".");
+      setAccessGroup(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save group access");
+    } finally {
+      setSavingAccess(false);
     }
   }
 
@@ -186,6 +226,7 @@ function GroupsRoute() {
                 <th>Account</th>
                 <th>Status</th>
                 <th>Members / Contacts</th>
+                {canAssign && <th>Access</th>}
               </tr>
             </thead>
             <tbody>
@@ -212,6 +253,9 @@ function GroupsRoute() {
                       {syncingGroupID === group.id ? "Syncing..." : "Sync members"}
                     </button>
                   </td>
+                  {canAssign && (
+                    <td><button className="button button-secondary" onClick={() => void openGroupAccess(group)}>Manage access</button></td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -225,6 +269,31 @@ function GroupsRoute() {
             </div>
           ) : null}
         </div>
+        {accessGroup && (
+          <div className="modal-backdrop" role="presentation" onClick={() => setAccessGroup(null)}>
+            <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="group-access-title" onClick={(event) => event.stopPropagation()}>
+              <header className="modal-header">
+                <div><p className="eyebrow">GROUP SECURITY</p><h2 id="group-access-title">Manage group access</h2><p className="muted">{accessGroup.subject}</p></div>
+                <button className="icon-button" onClick={() => setAccessGroup(null)} aria-label="Close">×</button>
+              </header>
+              <p className="muted">Only selected employees can view this group and its messages. Administrators with unrestricted access can still view all groups.</p>
+              <div className="group-access-list">
+                {users.map((user) => (
+                  <label key={user.id} className="group-access-user">
+                    <input type="checkbox" checked={assignedUserIDs.includes(user.id)}
+                      onChange={(event) => setAssignedUserIDs((current) => event.target.checked ? [...current, user.id] : current.filter((id) => id !== user.id))} />
+                    <span><strong>{user.name}</strong><small>{user.email}</small></span>
+                  </label>
+                ))}
+                {users.length === 0 && <div className="table-empty">No active users found.</div>}
+              </div>
+              <footer className="modal-footer">
+                <button className="button button-secondary" onClick={() => setAccessGroup(null)} disabled={savingAccess}>Cancel</button>
+                <button className="button button-primary" onClick={() => void saveGroupAccess()} disabled={savingAccess}>{savingAccess ? "Saving..." : "Save access"}</button>
+              </footer>
+            </section>
+          </div>
+        )}
       </div>
     </AppShell>
   );
