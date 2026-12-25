@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { RefreshCw, Search, Users } from "lucide-react";
+import { RefreshCw, Search, Users, UserRound } from "lucide-react";
 import { AppShell } from "../components/layout/app-shell";
 import { api, ChatGroup, WhatsAppAccount } from "../lib/api";
 
@@ -14,7 +14,7 @@ function GroupsRoute() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+  const [syncing, setSyncing] = useState(false);\n  const [syncingGroupID, setSyncingGroupID] = useState<number | null>(null);
 
   async function loadGroups() {
     const result = await api.get<{ groups: ChatGroup[] }>("/groups?limit=100");
@@ -62,6 +62,27 @@ function GroupsRoute() {
       setError(e instanceof Error ? e.message : "Could not synchronize groups");
     } finally {
       setSyncing(false);
+    }
+  }
+
+  async function syncGroupMembers(group: ChatGroup) {
+    if (syncingGroupID !== null) return;
+    setError("");
+    setMessage("");
+    setSyncingGroupID(group.id);
+    try {
+      const result = await api.post<{
+        members_synced: number;
+        contacts_created: number;
+        contacts_linked: number;
+      }>(`/groups/${group.id}/sync-members`);
+      setMessage(
+        `${group.subject}: ${result.members_synced} members synced; ${result.contacts_created} contacts created; ${result.contacts_linked} contacts linked.`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not synchronize group members and contacts");
+    } finally {
+      setSyncingGroupID(null);
     }
   }
 
@@ -162,7 +183,7 @@ function GroupsRoute() {
                 <th>Group</th>
                 <th>WhatsApp ID</th>
                 <th>Account</th>
-                <th>Status</th>
+                <th>Status</th>\n                <th>Members / Contacts</th>
               </tr>
             </thead>
             <tbody>
@@ -177,6 +198,17 @@ function GroupsRoute() {
                     <span className={group.status === "active" ? "pill-success" : "pill-muted"}>
                       {group.status}
                     </span>
+                  </td>
+                  <td>
+                    <button
+                      className="button button-secondary"
+                      onClick={() => void syncGroupMembers(group)}
+                      disabled={syncingGroupID !== null || group.status !== "active"}
+                      title="Sync group members and import missing contacts"
+                    >
+                      <UserRound size={14} />
+                      {syncingGroupID === group.id ? "Syncing..." : "Sync members"}
+                    </button>
                   </td>
                 </tr>
               ))}
