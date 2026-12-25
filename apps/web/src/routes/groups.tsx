@@ -17,6 +17,7 @@ function GroupsRoute() {
   const [syncing, setSyncing] = useState(false);
   const [syncingGroupID, setSyncingGroupID] = useState<number | null>(null);
   const [canAssign, setCanAssign] = useState(false);
+  const [canManageGroups, setCanManageGroups] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
   const [accessGroup, setAccessGroup] = useState<ChatGroup | null>(null);
   const [assignedUserIDs, setAssignedUserIDs] = useState<number[]>([]);
@@ -46,6 +47,7 @@ function GroupsRoute() {
         }
         const allowed = permissionResult.permissions.includes("groups.assign");
         setCanAssign(allowed);
+        setCanManageGroups(permissionResult.permissions.includes("groups.manage"));
         if (allowed) {
           const userResult = await api.get<{ users: User[] }>("/auth/users");
           if (active) setUsers(userResult.users.filter((user) => user.status === "active"));
@@ -148,7 +150,7 @@ function GroupsRoute() {
             <h1>Groups</h1>
             <p className="muted">Browse and synchronize WhatsApp groups.</p>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+          {canManageGroups && <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
             <select
               aria-label="WhatsApp account for group synchronization"
               value={accountID}
@@ -183,7 +185,7 @@ function GroupsRoute() {
               <RefreshCw size={15} className={syncing ? "animate-spin" : undefined} />
               {syncing ? "Syncing..." : "Sync groups"}
             </button>
-          </div>
+          </div>}
         </header>
 
         {error && <div className="inline-error">{error}</div>}
@@ -203,7 +205,7 @@ function GroupsRoute() {
             {message}
           </div>
         )}
-        {connectedAccounts.length === 0 && !loading && (
+        {canManageGroups && connectedAccounts.length === 0 && !loading && (
           <div className="inline-error">
             No connected WhatsApp accounts. Connect an account before synchronizing groups.
           </div>
@@ -229,7 +231,8 @@ function GroupsRoute() {
                 <th>WhatsApp ID</th>
                 <th>Account</th>
                 <th>Status</th>
-                <th>Members / Contacts</th>
+                <th>Members</th>
+                {canManageGroups && <th>Sync</th>}
                 {canAssign && <th>Access</th>}
               </tr>
             </thead>
@@ -246,7 +249,7 @@ function GroupsRoute() {
                       {group.status}
                     </span>
                   </td>
-                  <td>
+                  {canManageGroups && <td>
                     <button
                       className="button button-secondary"
                       onClick={() => void syncGroupMembers(group)}
@@ -256,7 +259,7 @@ function GroupsRoute() {
                       <UserRound size={14} />
                       {syncingGroupID === group.id ? "Syncing..." : "Sync members"}
                     </button>
-                  </td>
+                  </td>}
                   {canAssign && (
                     <td><button className="button button-secondary" onClick={() => void openGroupAccess(group)}>Manage access</button></td>
                   )}
