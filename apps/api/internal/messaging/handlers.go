@@ -65,11 +65,8 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid webhook body", http.StatusBadRequest)
 		return
 	}
-	mac := hmac.New(sha256.New, []byte(h.webhookSecret))
-	_, _ = mac.Write(raw)
-	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	signature := strings.TrimSpace(r.Header.Get("X-OpenWA-Signature"))
-	if signature == "" || !hmac.Equal([]byte(signature), []byte(expected)) {
+	if !verifyOpenWASignature(raw, signature, h.webhookSecret) {
 		http.Error(w, "Invalid webhook signature", http.StatusUnauthorized)
 		return
 	}
@@ -291,3 +288,11 @@ func messageJSON(w http.ResponseWriter, status int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+
+func verifyOpenWASignature(raw []byte, signature, secret string) bool {
+	if signature == "" || secret == "" { return false }
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write(raw)
+	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	return hmac.Equal([]byte(signature), []byte(expected))
+}
