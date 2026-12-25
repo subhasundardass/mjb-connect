@@ -31,6 +31,21 @@ VALUES
     ('departments.manage', 'Manage departments')
 ON CONFLICT (code) DO NOTHING;
 
+-- Global Super Admin permissions
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r
+CROSS JOIN permissions p
+WHERE r.name = 'Super Admin'
+  AND r.organization_id IS NULL
+  AND p.code IN (
+      'organization.read',
+      'organization.manage',
+      'departments.read',
+      'departments.manage'
+  )
+ON CONFLICT DO NOTHING;
+
 -- Organization Admin permissions
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id
