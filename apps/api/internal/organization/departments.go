@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -176,9 +177,10 @@ func decodeDepartment(w http.ResponseWriter, r *http.Request, target any) bool {
 	dec := json.NewDecoder(r.Body); dec.DisallowUnknownFields()
 	if err := dec.Decode(target); err != nil { departmentJSON(w, 400, map[string]string{"error":"Invalid request body"}); return false }
 	var extra any
-	if err := dec.Decode(&extra); err != nil && !errors.Is(err, context.Canceled) {
-		if err.Error() != "EOF" { departmentJSON(w, 400, map[string]string{"error":"Request must contain one JSON object"}); return false }
-	} else if err == nil { departmentJSON(w, 400, map[string]string{"error":"Request must contain one JSON object"}); return false }
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		departmentJSON(w, 400, map[string]string{"error":"Request must contain one JSON object"})
+		return false
+	}
 	return true
 }
 
