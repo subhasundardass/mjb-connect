@@ -262,6 +262,12 @@ function GroupsRoute() {
               placeholder="Search groups"
             />
           </div>
+          <select aria-label="Filter groups by category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} style={{ height: 37, border: "1px solid #dce2e9", borderRadius: 8, background: "#fff", color: "#364256", padding: "0 9px", fontSize: 12 }}>
+            <option value="all">All categories</option>
+            <option value="uncategorised">Uncategorised</option>
+            {Array.from(new Map(items.filter((item) => item.category_id).map((item) => [item.category_id, item.category_name])).entries()).map(([id, name]) => <option key={id} value={String(id)}>{name}</option>)}
+          </select>
+          {canAssign && <button className="button button-secondary" onClick={() => setShowCategories(true)}>Manage categories</button>}
           <span>{filtered.length} groups</span>
         </div>
 
@@ -270,6 +276,7 @@ function GroupsRoute() {
             <thead>
               <tr>
                 <th>Group</th>
+                <th>Category</th>
                 <th>WhatsApp ID</th>
                 <th>Account</th>
                 <th>Status</th>
@@ -284,7 +291,8 @@ function GroupsRoute() {
                   <td data-label="Group">
                     <strong>{group.subject}</strong>
                   </td>
-                  <td data-label="Category">{canAssign ? <select aria-label={`Category for ${group.subject}`} value={group.category_id ? String(group.category_id) : ""} onChange={(event) => void changeGroupCategory(group, event.target.value)} style={{ maxWidth: 170, height: 32, border: "1px solid #dce2e9", borderRadius: 7, padding: "0 7px", background: "#fff", fontSize: 11 }}><option value="">Uncategorised</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select> : <span className="pill-muted">{group.category_name || "Uncategorised"}</span>}</td>\n                  <td data-label="WhatsApp ID">{group.external_id}</td>
+                  <td data-label="Category">{canAssign ? <select aria-label={`Category for ${group.subject}`} value={group.category_id ? String(group.category_id) : ""} onChange={(event) => void changeGroupCategory(group, event.target.value)} style={{ maxWidth: 170, height: 32, border: "1px solid #dce2e9", borderRadius: 7, padding: "0 7px", background: "#fff", fontSize: 11 }}><option value="">Uncategorised</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select> : <span className="pill-muted">{group.category_name || "Uncategorised"}</span>}</td>
+                  <td data-label="WhatsApp ID">{group.external_id}</td>
                   <td data-label="Account">{group.account_name || "—"}</td>
                   <td data-label="Status">
                     <span className={group.status === "active" ? "pill-success" : "pill-muted"}>
