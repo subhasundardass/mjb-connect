@@ -88,3 +88,33 @@
 .message-list::-webkit-scrollbar-thumb:hover,
 .details-panel::-webkit-scrollbar-thumb:hover,
 .main-content::-webkit-scrollbar-thumb:hover{background:#c8d2da}
+
+
+/* Message Wall */
+.wall-page{display:flex;flex-direction:column;min-height:0}
+.wall-toolbar{display:flex;align-items:center;gap:9px;margin:0 0 14px;padding:10px;background:#fff;border:1px solid #e3e8ee;border-radius:9px}
+.wall-search{height:35px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid #e2e8ee;border-radius:7px;color:#97a2af;flex:1;min-width:180px}
+.wall-search input{width:100%;min-width:0;border:0;outline:0;font-size:11px;color:#293548;background:transparent}
+.wall-toolbar select{height:35px;padding:0 9px;border:1px solid #e2e8ee;border-radius:7px;background:#fff;color:#475467;font-size:11px}
+.wall-live{display:flex;align-items:center;gap:6px;white-space:nowrap;color:#84909d;font-size:10px}
+.wall-live i{width:6px;height:6px;border-radius:50%;background:#1ba779}
+.wall-feed{background:#fff;border:1px solid #e3e8ee;border-radius:10px;overflow:hidden}
+.wall-item{display:flex;align-items:flex-start;gap:11px;padding:15px 17px;border-bottom:1px solid #edf0f4}
+.wall-item:last-child{border-bottom:0}
+.wall-direction{width:26px;height:26px;display:grid;place-items:center;border-radius:7px;flex:none;margin-top:2px}
+.wall-direction.inbound{background:#e9f5ef;color:#16815e}
+.wall-direction.outbound{background:#edf3fb;color:#4776aa}
+.wall-avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:#e8eef2;color:#536579;font-size:10px;font-weight:700}
+.wall-message-content{flex:1;min-width:0}
+.wall-message-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.wall-message-top strong{font-size:12px;color:#293548;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wall-message-top time{font-size:9px;color:#99a3af;white-space:nowrap}
+.wall-message-sub{font-size:10px;color:#84909d;margin-top:4px}
+.wall-message-sub span{padding:0 3px;color:#c0c7cf}
+.wall-message-content p{font-size:11px;line-height:1.55;color:#485568;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.wall-message-content>a{display:inline-flex;align-items:center;gap:5px;color:#117b61;font-size:10px;font-weight:650;text-decoration:none}
+.wall-message-content>a:hover{text-decoration:underline}
+.wall-empty{min-height:230px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;color:#929eac;font-size:11px}
+.wall-empty strong{font-size:13px;color:#536173}
+.wall-load-more{display:flex;justify-content:center;padding:14px}
+@media(max-width:760px){.wall-toolbar{flex-wrap:wrap}.wall-search{flex-basis:100%}.wall-toolbar select{flex:1;min-width:0}.wall-live{margin-left:auto}.wall-item{padding:12px 9px;gap:7px}.wall-avatar{width:29px;height:29px}.wall-direction{width:23px;height:23px}.wall-message-top strong{font-size:11px}.wall-message-content p{font-size:10px}}
