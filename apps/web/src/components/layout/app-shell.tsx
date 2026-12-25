@@ -1,8 +1,10 @@
 import { ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Activity, BookUser, Boxes, ChevronDown, LogOut, MessageCircle, Settings2, Users, PanelLeftClose } from "lucide-react";
+import { Activity, BookUser, Boxes, ChevronDown, Download, LogOut, MessageCircle, Settings2, Users, PanelLeftClose } from "lucide-react";
 import { api, ApiError, User } from "../../lib/api";
 import { initials } from "../../lib/utils";
+
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform?: string }> };
 
 const navigation = [
   { to: "/inbox", label: "Inbox", icon: MessageCircle },
@@ -19,6 +21,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+
+  useEffect(() => {
+    const onInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener("beforeinstallprompt", onInstallPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onInstallPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  async function installApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  }
 
   useEffect(() => {
     if ("serviceWorker" in navigator && import.meta.env.PROD) {
@@ -73,7 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="main-content">
         <div className="mobile-app-header">
           <div className="mobile-brand"><span className="brand-mark"><MessageCircle size={18} /></span><strong>MJB Connect</strong></div>
-          <div className="mobile-user" title={user.name}>{initials(user.name)}</div>
+          <div className="mobile-header-actions">{installPrompt && <button className="mobile-install-button" onClick={() => void installApp()}><Download size={14} /> Install</button>}<div className="mobile-user" title={user.name}>{initials(user.name)}</div></div>
         </div>
         {children}
       </main>
