@@ -71,7 +71,13 @@ func (c *Client) StartSession(ctx context.Context, sessionID string) error {
 }
 
 func (c *Client) StopSession(ctx context.Context, sessionID string) error {
-	return c.request(ctx, http.MethodPost, "/sessions/"+sessionID+"/stop", nil, nil)
+	return c.request(ctx, http.MethodPost, "/sessions/"+url.PathEscape(sessionID)+"/stop", nil, nil)
+}
+
+// LogoutSession unlinks the WhatsApp companion device and clears OpenWA's saved
+// authentication. Unlike StopSession, the next start requires a fresh QR scan.
+func (c *Client) LogoutSession(ctx context.Context, sessionID string) error {
+	return c.request(ctx, http.MethodPost, "/sessions/"+url.PathEscape(sessionID)+"/logout", nil, nil)
 }
 
 func (c *Client) GetQR(ctx context.Context, sessionID string) (json.RawMessage, error) {
