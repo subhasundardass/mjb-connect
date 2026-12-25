@@ -58,7 +58,7 @@ func (c *Client) RegisterWebhook(ctx context.Context, sessionID, webhookURL, sec
 func (c *Client) UpdateWebhook(ctx context.Context, sessionID, webhookID, webhookURL, secret string) error {
 	body := map[string]any{
 		"url": webhookURL,
-		"events": []string{"session.status", "session.authenticated", "session.disconnected", "session.qr", "message.received"},
+		"events": []string{"session.status", "session.authenticated", "session.disconnected", "session.qr", "message.received", "message.sent", "message.ack", "message.failed", "message.receipt"},
 		"secret": secret,
 		"retryCount": 3,
 	}
