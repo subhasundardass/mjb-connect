@@ -34,7 +34,7 @@ export const api = {
     request<T>(path, { method: "PUT", body: JSON.stringify(body) }),
 };
 
-export type User = { id: number; organization_id: number; name: string; email: string };
+export type User = { id: number; organization_id: number; name: string; email: string; status?: string };
 export type Conversation = {
   id: number; account_id: number; account_name: string; chat_id: string; title: string;
   group_id?: number | null; contact_id?: number | null; assigned_user_id?: number | null;
