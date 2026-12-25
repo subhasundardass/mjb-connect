@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Boxes, CheckCircle2, CircleAlert, LoaderCircle, Plus, QrCode,
@@ -77,7 +77,7 @@ function AccountsRoute() {
     return () => { active = false; };
   }, []);
 
-  async function createAccount(event: React.FormEvent<HTMLFormElement>) {
+  async function createAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = accountName.trim();
     if (!name) return;
