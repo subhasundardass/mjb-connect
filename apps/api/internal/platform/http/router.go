@@ -100,7 +100,7 @@ func NewRouter(
 		r.With(authHandler.RequirePermission("conversations.read")).Get("/", conversationHandler.List)
 		r.With(authHandler.RequirePermission("conversations.read")).Get("/{conversationID}", conversationHandler.Get)
 		r.With(authHandler.RequirePermission("conversations.manage")).Patch("/{conversationID}/assignment", conversationHandler.Assign)
-		r.With(authHandler.RequirePermission("conversations.manage")).Post("/{conversationID}/read", conversationHandler.MarkRead)
+		r.With(authHandler.RequirePermission("conversations.read")).Post("/{conversationID}/read", conversationHandler.MarkRead)
 		r.With(authHandler.RequirePermission("conversations.manage")).Patch("/{conversationID}/archive", conversationHandler.SetArchive)
 	})
 
