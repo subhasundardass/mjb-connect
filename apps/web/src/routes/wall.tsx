@@ -51,7 +51,7 @@ function WallRoute() {
       const result = await api.get<{ messages: WallMessage[]; next_before_sent_at?: string | null; next_before_id?: number }>(`/messages/wall?${params.toString()}`);
       setItems((current) => append ? [...current, ...result.messages] : result.messages);
       setNextBefore(result.next_before_sent_at && result.next_before_id ? { sentAt: result.next_before_sent_at, id: result.next_before_id } : null);
-      setHasMore(result.messages.length === 50 && !!result.next_before);
+      setHasMore(result.messages.length === 50 && !!result.next_before_sent_at && !!result.next_before_id);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load messages");
     } finally {
