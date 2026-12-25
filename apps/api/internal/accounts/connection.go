@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -71,6 +72,7 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 	if a.sessionID == "" {
 		a.sessionID, err = h.openwa.CreateSession(r.Context(), "mjb-account-"+strconv.FormatInt(a.id, 10))
 		if err != nil {
+			log.Printf("OpenWA CreateSession failed (account_id=%d): %v", a.id, err)
 			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not create OpenWA session"})
 			return
 		}
@@ -82,6 +84,7 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 
 	sessionStatus, err := h.openwa.GetSessionStatus(r.Context(), a.sessionID)
 	if err != nil {
+		log.Printf("OpenWA GetSessionStatus failed (account_id=%d, session_id=%q): %v", a.id, a.sessionID, err)
 		accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not read OpenWA session status"})
 		return
 	}
@@ -94,6 +97,7 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err = h.openwa.StartSession(r.Context(), a.sessionID); err != nil {
+			log.Printf("OpenWA StartSession failed (account_id=%d, session_id=%q): %v", a.id, a.sessionID, err)
 			_, _ = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status='error', updated_at=NOW() WHERE id=$1`, a.id)
 			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not start OpenWA session"})
 			return
@@ -105,6 +109,7 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 	if a.webhookID == "" {
 		a.webhookID, err = h.openwa.RegisterWebhook(r.Context(), a.sessionID, h.webhookURL, h.webhookSecret)
 		if err != nil {
+			log.Printf("OpenWA RegisterWebhook failed (account_id=%d, session_id=%q): %v", a.id, a.sessionID, err)
 			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not register OpenWA webhook"})
 			return
 		}
@@ -113,7 +118,8 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		if err = h.openwa.UpdateWebhook(r.Context(), a.sessionID, a.webhookID, h.webhookURL, h.webhookSecret); err != nil {
+		if err = h.openwa.UpdateWebhook(r.Context(), a.sessionID, a.webhookID, a.webhookURL, h.webhookSecret); err != nil {
+			log.Printf("OpenWA UpdateWebhook failed (account_id=%d, session_id=%q): %v", a.id, a.sessionID, err)
 			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not update OpenWA webhook subscriptions"})
 			return
 		}
