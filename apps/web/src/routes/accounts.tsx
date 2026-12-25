@@ -144,12 +144,12 @@ function AccountsRoute() {
   }
 
   async function disconnect(account: WhatsAppAccount) {
-    if (!window.confirm(`Disconnect WhatsApp account “${account.name}”?`)) return;
+    if (!window.confirm(`Unlink the WhatsApp device for “${account.name}”? This logs the device out of WhatsApp. The next connection will require scanning a fresh QR code.`)) return;
     setBusyId(account.id); setError(""); setNotice("");
     try {
       await api.post(`/accounts/${account.id}/disconnect`);
       await loadAccounts();
-      setNotice(`${account.name} has been disconnected.`);
+      setNotice(`${account.name}: WhatsApp device unlinked. Connect again to scan a fresh QR code.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not disconnect account");
     } finally { setBusyId(null); }
