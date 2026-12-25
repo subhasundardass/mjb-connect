@@ -321,7 +321,7 @@ func (h *Handler) handleOutboundSent(r *http.Request, event delivery) error {
 	) VALUES ($1,$2,$3,$4,$5,'outbound',$6,$7,to_timestamp($8),'sent','{}'::jsonb,$9::jsonb)
 	ON CONFLICT (whatsapp_account_id, external_message_id)
 	WHERE external_message_id <> '' DO NOTHING`,
-		organizationID, accountID, msg.ID, event.IdempotencyKey, msg.ChatID,
+		organizationID, accountID, msg.ID, webhookIdempotencyKey(event), msg.ChatID,
 		msg.Type, msg.Body, msg.Timestamp, string(raw))
 	return err
 }
