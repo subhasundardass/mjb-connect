@@ -167,6 +167,10 @@ func (h *OutboundHandler) SendText(w http.ResponseWriter, r *http.Request) {
 			messageJSON(w, http.StatusConflict, map[string]string{"error":"This message failed; use a new Idempotency-Key for a new send"})
 			return
 		}
+		if msg.Status == "pending" && time.Since(msg.CreatedAt) > 23*time.Hour {
+			messageJSON(w, http.StatusConflict, map[string]string{"error":"The send outcome is too old to retry safely; check the WhatsApp chat before creating a new request"})
+			return
+		}
 	} else {
 		err = h.db.QueryRow(ctx, `INSERT INTO messages (
 			organization_id, whatsapp_account_id, group_id, contact_id,
@@ -302,7 +306,7 @@ func (h *Handler) handleOutboundSent(r *http.Request, event delivery) error {
 		SELECT id FROM messages
 		WHERE whatsapp_account_id=$1 AND chat_id=$2 AND body=$3
 		  AND direction='outbound' AND status='pending' AND external_message_id=''
-		ORDER BY id DESC LIMIT 1 FOR UPDATE
+		ORDER BY id ASC LIMIT 1 FOR UPDATE
 	)
 	UPDATE messages SET external_message_id=$4, status='sent', sent_at=to_timestamp($5),
 		raw_payload=$6::jsonb, error_message=NULL, updated_at=NOW()
@@ -352,7 +356,7 @@ func (h *Handler) handleOutboundStatus(r *http.Request, event delivery) error {
 	}
 	_, err := h.db.Exec(r.Context(), `UPDATE messages SET
 		status=CASE
-			WHEN $4='failed' THEN 'failed'
+			WHEN $4='failed' AND status NOT IN ('delivered','read') THEN 'failed'
 			WHEN status='read' THEN 'read'
 			WHEN $4='read' THEN 'read'
 			WHEN status='delivered' AND $4='sent' THEN 'delivered'
