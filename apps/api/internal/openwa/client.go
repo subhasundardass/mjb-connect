@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -108,4 +109,54 @@ func (c *Client) request(ctx context.Context, method, path string, body any, res
 		}
 	}
 	return nil
+}
+
+
+type GroupSummary struct {
+	ID string `json:"id"`
+	Name string `json:"name"`
+	LinkedParentJID *string `json:"linkedParentJID"`
+}
+
+type GroupParticipant struct {
+	ID string `json:"id"`
+	Name string `json:"name"`
+	IsAdmin bool `json:"isAdmin"`
+	IsSuperAdmin bool `json:"isSuperAdmin"`
+}
+
+type GroupDetails struct {
+	ID string `json:"id"`
+	Name string `json:"name"`
+	Description string `json:"description"`
+	IsAnnounce bool `json:"isAnnounce"`
+	LinkedParentJID *string `json:"linkedParentJID"`
+	Participants []GroupParticipant `json:"participants"`
+}
+
+// ListGroups reads all groups in pages of up to 1000.
+func (c *Client) ListGroups(ctx context.Context, sessionID string) ([]GroupSummary, error) {
+	groups := make([]GroupSummary, 0)
+	for offset := 0; ; offset += 1000 {
+		path := "/sessions/" + url.PathEscape(sessionID) + "/groups?limit=1000&offset=" + fmt.Sprint(offset)
+		var page []GroupSummary
+		if err := c.request(ctx, http.MethodGet, path, nil, &page); err != nil {
+			return nil, err
+		}
+		groups = append(groups, page...)
+		if len(page) < 1000 {
+			break
+		}
+	}
+	return groups, nil
+}
+
+// GetGroup reads group metadata and participants from OpenWA.
+func (c *Client) GetGroup(ctx context.Context, sessionID, groupID string) (GroupDetails, error) {
+	var result GroupDetails
+	path := "/sessions/" + url.PathEscape(sessionID) + "/groups/" + url.PathEscape(groupID)
+	if err := c.request(ctx, http.MethodGet, path, nil, &result); err != nil {
+		return GroupDetails{}, err
+	}
+	return result, nil
 }
