@@ -61,7 +61,7 @@ func(h *Handler)Sync(w http.ResponseWriter,r *http.Request){
  if err!=nil{respond(w,500,"Could not update groups no longer in the account");return}
  var count int
  if err=tx.QueryRow(ctx,`SELECT COUNT(*) FROM chat_groups WHERE whatsapp_account_id=$1 AND status='active'`,accountID).Scan(&count);err!=nil{respond(w,500,"Could not count groups");return}
- _,err=tx.Exec(ctx,`INSERT INTO audit_logs(organization_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'whatsapp_groups.synced','whatsapp_account',$3,jsonb_build_object('groups_synced',$4))`,u.OrganizationID,u.ID,strconv.FormatInt(accountID,10),len(ids))
+ _,err=tx.Exec(ctx,`INSERT INTO audit_logs(organization_id,actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,'whatsapp_groups.synced','whatsapp_account',$3,jsonb_build_object('groups_synced',$4::int))`,u.OrganizationID,u.ID,strconv.FormatInt(accountID,10),len(ids))
  if err!=nil{log.Printf("group sync audit insert failed (organization_id=%d, actor_user_id=%d, account_id=%d): %v",u.OrganizationID,u.ID,accountID,err);respond(w,500,"Could not record group synchronization");return}
  if err=tx.Commit(ctx);err!=nil{respond(w,500,"Could not complete group synchronization");return}
  jsonResponse(w,200,map[string]int{"groups_synced":len(ids),"active_groups":count})
