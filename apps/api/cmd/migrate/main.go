@@ -238,7 +238,8 @@ func migrateDown(ctx context.Context, pool *pgxpool.Pool) error {
 
 	if !strings.HasPrefix(version, "202612250001") &&
 		!strings.HasPrefix(version, "202612250002") &&
-		!strings.HasPrefix(version, "202612250003") {
+		!strings.HasPrefix(version, "202612250003") &&
+		!strings.HasPrefix(version, "202612250004") {
 		return fmt.Errorf("unexpected migration version: %s", version)
 	}
 
