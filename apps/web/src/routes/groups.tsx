@@ -249,17 +249,20 @@ function GroupsRoute() {
                       {group.status}
                     </span>
                   </td>
-                  {canManageGroups && <td>
-                    <button
-                      className="button button-secondary"
-                      onClick={() => void syncGroupMembers(group)}
-                      disabled={syncingGroupID !== null || group.status !== "active"}
-                      title="Sync group members and import missing contacts"
-                    >
-                      <UserRound size={14} />
-                      {syncingGroupID === group.id ? "Syncing..." : "Sync members"}
-                    </button>
-                  </td>}
+                  <td>{group.member_count ?? 0}</td>
+                  {canManageGroups && (
+                    <td>
+                      <button
+                        className="button button-secondary"
+                        onClick={() => void syncGroupMembers(group)}
+                        disabled={syncingGroupID !== null || group.status !== "active"}
+                        title="Sync group members and import missing contacts"
+                      >
+                        <UserRound size={14} />
+                        {syncingGroupID === group.id ? "Syncing..." : "Sync members"}
+                      </button>
+                    </td>
+                  )}
                   {canAssign && (
                     <td><button className="button button-secondary" onClick={() => void openGroupAccess(group)}>Manage access</button></td>
                   )}
