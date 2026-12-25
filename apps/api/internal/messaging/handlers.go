@@ -143,8 +143,8 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	if senderName == "" {
 		senderName = senderJID
 	}
-	if len(senderName) > 200 {
-		senderName = senderName[:200]
+	if len([]rune(senderName)) > 200 {
+		senderName = string([]rune(senderName)[:200])
 	}
 	body := msg.Body
 	if body == "" && msg.Caption != "" {
