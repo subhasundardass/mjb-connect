@@ -70,7 +70,7 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if a.sessionID == "" {
-		a.sessionID, err = h.openwa.CreateSession(r.Context(), "mjb-"+strconv.FormatInt(a.id, 10)+"-"+a.sessionKey)
+		a.sessionID, err = h.openwa.CreateSession(r.Context(), "mjb-account-"+strconv.FormatInt(a.id, 10))
 		if err != nil {
 			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not create OpenWA session"})
 			return
