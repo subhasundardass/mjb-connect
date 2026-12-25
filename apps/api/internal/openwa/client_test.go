@@ -61,3 +61,24 @@ func TestGetGroup(t *testing.T) {
  if err!=nil { t.Fatal(err) }
  if group.ID!="12345@g.us" || len(group.Participants)!=1 || !group.Participants[0].IsAdmin { t.Fatalf("unexpected group: %#v",group) }
 }
+
+func TestLogoutSessionUnlinksDevice(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %s, want POST", r.Method)
+		}
+		if r.URL.Path != "/api/sessions/session-123/logout" {
+			t.Errorf("path = %s, want /api/sessions/session-123/logout", r.URL.Path)
+		}
+		if r.Header.Get("X-API-Key") != "test-key" {
+			t.Error("missing OpenWA API key")
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := NewClient(server.URL, "test-key")
+	if err := client.LogoutSession(context.Background(), "session-123"); err != nil {
+		t.Fatalf("LogoutSession() error = %v", err)
+	}
+}

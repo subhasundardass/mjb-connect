@@ -116,8 +116,10 @@ func (h *OutboundHandler) SendText(w http.ResponseWriter, r *http.Request) {
 	if strings.HasSuffix(in.ChatID, "@g.us") {
 		var id int64
 		err = h.db.QueryRow(ctx, `SELECT id FROM chat_groups
-			WHERE whatsapp_account_id=$1 AND organization_id=$2 AND external_id=$3 AND status='active'`,
-			in.AccountID, user.OrganizationID, in.ChatID).Scan(&id)
+			WHERE whatsapp_account_id=$1 AND organization_id=$2 AND external_id=$3 AND status='active'
+			AND (EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$4 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=$2))
+			OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=chat_groups.id AND uga.user_id=$4))`,
+			in.AccountID, user.OrganizationID, in.ChatID, user.ID).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			messageJSON(w, http.StatusNotFound, map[string]string{"error":"Group not found for this WhatsApp account; sync groups first"})
 			return
@@ -255,7 +257,13 @@ func (h *OutboundHandler) Get(w http.ResponseWriter, r *http.Request) {
 	var msg outboundMessage
 	err = h.db.QueryRow(r.Context(), `SELECT id, whatsapp_account_id, chat_id, external_message_id,
 		direction, message_type, body, status, COALESCE(error_message,''), sent_at, created_at, updated_at
-		FROM messages WHERE id=$1 AND organization_id=$2`, id, user.OrganizationID).Scan(
+		FROM messages WHERE id=$1 AND organization_id=$2
+		AND ((messages.group_id IS NULL AND chat_id NOT LIKE '%@g.us') OR EXISTS (
+			SELECT 1 FROM chat_groups gx WHERE gx.id=COALESCE(messages.group_id,(SELECT gg.id FROM chat_groups gg WHERE gg.whatsapp_account_id=messages.whatsapp_account_id AND gg.external_id=messages.chat_id LIMIT 1))
+			AND gx.organization_id=messages.organization_id
+			AND (EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$3 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=messages.organization_id))
+			OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$3))
+		))`, id, user.OrganizationID, user.ID).Scan(
 		&msg.ID, &msg.AccountID, &msg.ChatID, &msg.ExternalMessageID, &msg.Direction,
 		&msg.Type, &msg.Body, &msg.Status, &msg.ErrorMessage, &msg.SentAt, &msg.CreatedAt, &msg.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
