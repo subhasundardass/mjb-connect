@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Archive, ArrowDown, CheckCheck, CircleUserRound, Filter, MessageCircle, MoreHorizontal, Paperclip, Phone, Plus, Search, Send, Smile, Users } from "lucide-react";
+import { Archive, ArrowLeft, ArrowDown, CheckCheck, CircleUserRound, Filter, MessageCircle, MoreHorizontal, Paperclip, Phone, Plus, Search, Send, Smile, Users } from "lucide-react";
 import { AppShell } from "../components/layout/app-shell";
 import { api, Conversation, Message, User } from "../lib/api";
 import { formatMessageTime, formatTime, initials } from "../lib/utils";
