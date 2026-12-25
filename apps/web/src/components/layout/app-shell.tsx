@@ -39,9 +39,14 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   async function installApp() {
     if (!installPrompt) return;
-    await installPrompt.prompt();
-    await installPrompt.userChoice;
-    setInstallPrompt(null);
+    try {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+    } catch {
+      // The browser may reject an install prompt if its eligibility changes.
+    } finally {
+      setInstallPrompt(null);
+    }
   }
 
   useEffect(() => {
