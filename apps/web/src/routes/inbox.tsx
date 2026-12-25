@@ -7,6 +7,20 @@ import { formatMessageTime, formatTime, initials } from "../lib/utils";
 
 export const Route = createFileRoute("/inbox")({ component: InboxRoute });
 
+function contactLabel(chatID: string, groupID?: number | null) {
+  if (groupID || chatID.endsWith("@g.us")) return chatID;
+  const number = chatID.replace(/@(c\\.us|s\\.whatsapp\\.net)$/, "");
+  return /^\\d{8,15}$/.test(number) ? "+" + number : number || chatID;
+}
+
+function messageSenderLabel(message: Message) {
+  const name = message.sender_name?.trim();
+  if (name) return name;
+  const jid = message.sender_jid?.trim() || "";
+  const number = jid.replace(/@(c\\.us|s\\.whatsapp\\.net)$/, "");
+  return /^\\d{8,15}$/.test(number) ? "+" + number : number;
+}
+
 function InboxRoute() {
   return <AppShell><InboxPage /></AppShell>;
 }
@@ -103,13 +117,13 @@ function InboxPage() {
         </aside>
         <section className="chat-panel">
           {selected ? <>
-            <header className="chat-header"><div className="contact-avatar large">{initials(selected.title)}</div><div className="chat-contact"><strong>{selected.title}</strong><span>{selected.chat_id} · {selected.account_name}</span></div><div className="chat-actions"><button className="icon-button" title="Call"><Phone size={17} /></button><button className="icon-button" title="More"><MoreHorizontal size={19} /></button></div></header>
+            <header className="chat-header"><div className="contact-avatar large">{initials(selected.title)}</div><div className="chat-contact"><strong>{selected.title}</strong><span>{selected.group_id ? selected.chat_id : contactLabel(selected.chat_id)} · {selected.account_name}</span></div><div className="chat-actions"><button className="icon-button" title="Call"><Phone size={17} /></button><button className="icon-button" title="More"><MoreHorizontal size={19} /></button></div></header>
             <div className="chat-context"><span><span className="status-dot" /> {selected.status === "open" ? "Open conversation" : "Archived"}</span><span>{selected.assigned_user_name ? `Assigned to ${selected.assigned_user_name}` : "Unassigned"}</span></div>
             <div className="message-list">
               <div className="date-divider"><span>Conversation history</span></div>
               {messages.length === 0 ? <div className="empty-state">No messages in this conversation.</div> : messages.map((message) => (
                 <div key={message.id} className={message.direction === "outbound" ? "message-row outgoing" : "message-row"}>
-                  <div className="message-bubble"><p>{message.body || (message.type !== "text" ? `[${message.type} message]` : "")}</p><div className="message-meta"><time>{formatMessageTime(message.sent_at)}</time>{message.direction === "outbound" && <CheckCheck size={13} />}</div></div>
+                  <div className="message-bubble">{message.direction === "inbound" && messageSenderLabel(message) && <div className="message-sender">{messageSenderLabel(message)}</div>}<p>{message.body || (message.type !== "text" ? `[${message.type} message]` : "")}</p><div className="message-meta"><time>{formatMessageTime(message.sent_at)}</time>{message.direction === "outbound" && <CheckCheck size={13} />}</div></div>
                 </div>
               ))}
             </div>
@@ -118,7 +132,7 @@ function InboxPage() {
         </section>
         <aside className="details-panel">
           <div className="details-heading"><strong>Conversation details</strong><button className="icon-button"><MoreHorizontal size={18} /></button></div>
-          {selected ? <><div className="profile-card"><div className="contact-avatar profile">{initials(selected.title)}</div><h3>{selected.title}</h3><span>{selected.chat_id}</span><span className="account-chip">{selected.account_name}</span></div><div className="details-section"><label>ASSIGNED TO</label><select value={selected.assigned_user_id ?? ""} onChange={(e) => void assign(e.target.value)}><option value="">Unassigned</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div><div className="details-section"><label>DEPARTMENT</label><div className="detail-value">{selected.department_name || "No department"}</div></div><div className="details-section"><label>CONVERSATION</label><div className="detail-value">{selected.status === "open" ? "Open" : "Archived"}</div><button className="text-action" onClick={() => void archive()}><Archive size={15} /> {selected.status === "open" ? "Archive conversation" : "Reopen conversation"}</button></div><div className="details-section"><label>QUICK INFO</label><div className="detail-value">Last activity <strong>{formatTime(selected.last_message_at)}</strong></div><div className="detail-value">Unread messages <strong>{selected.unread_count}</strong></div></div></> : <div className="empty-state details-empty"><CircleUserRound size={24} /><span>Select a conversation to view details.</span></div>}
+          {selected ? <><div className="profile-card"><div className="contact-avatar profile">{initials(selected.title)}</div><h3>{selected.title}</h3><span>{selected.group_id ? selected.chat_id : contactLabel(selected.chat_id)}</span><span className="account-chip">{selected.account_name}</span></div><div className="details-section"><label>ASSIGNED TO</label><select value={selected.assigned_user_id ?? ""} onChange={(e) => void assign(e.target.value)}><option value="">Unassigned</option>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div><div className="details-section"><label>DEPARTMENT</label><div className="detail-value">{selected.department_name || "No department"}</div></div><div className="details-section"><label>CONVERSATION</label><div className="detail-value">{selected.status === "open" ? "Open" : "Archived"}</div><button className="text-action" onClick={() => void archive()}><Archive size={15} /> {selected.status === "open" ? "Archive conversation" : "Reopen conversation"}</button></div><div className="details-section"><label>QUICK INFO</label><div className="detail-value">Last activity <strong>{formatTime(selected.last_message_at)}</strong></div><div className="detail-value">Unread messages <strong>{selected.unread_count}</strong></div></div></> : <div className="empty-state details-empty"><CircleUserRound size={24} /><span>Select a conversation to view details.</span></div>}
         </aside>
       </section>
     </div>
