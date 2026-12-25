@@ -1,0 +1,69 @@
+import { ReactNode, useEffect, useState } from "react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Activity, BookUser, Boxes, ChevronDown, LogOut, MessageCircle, Settings2, Users, PanelLeftClose } from "lucide-react";
+import { api, ApiError, User } from "../../lib/api";
+import { initials } from "../../lib/utils";
+
+const navigation = [
+  { to: "/inbox", label: "Inbox", icon: MessageCircle },
+  { to: "/contacts", label: "Contacts", icon: BookUser },
+  { to: "/groups", label: "Groups", icon: Users },
+  { to: "/accounts", label: "WhatsApp accounts", icon: Boxes },
+  { to: "/settings", label: "Settings", icon: Settings2 },
+] as const;
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.get<{ user: User }>("/auth/me")
+      .then((result) => { if (active) setUser(result.user); })
+      .catch((error) => {
+        if (active && error instanceof ApiError && error.status === 401) void navigate({ to: "/login" });
+        else if (active) void navigate({ to: "/login" });
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [navigate]);
+
+  async function logout() {
+    try { await api.post("/auth/logout"); } finally { await navigate({ to: "/login" }); }
+  }
+
+  if (loading || !user) return <div className="app-loading"><div className="loading-mark"><MessageCircle /></div><span>Loading workspace…</span></div>;
+
+  return (
+    <div className={collapsed ? "app-layout sidebar-collapsed" : "app-layout"}>
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <div className="brand-mark"><MessageCircle size={21} /></div>
+          {!collapsed && <div className="brand-copy"><strong>MJB Connect</strong><span>GROUP WORKSPACE</span></div>}
+          <button className="icon-button sidebar-toggle" onClick={() => setCollapsed(!collapsed)} title="Toggle sidebar"><PanelLeftClose size={17} /></button>
+        </div>
+        <div className="workspace-switch"><div className="workspace-avatar">M</div>{!collapsed && <><div><strong>MJB Group</strong><span>Business workspace</span></div><ChevronDown size={15} /></>}</div>
+        <div className="nav-caption">{!collapsed && "WORKSPACE"}</div>
+        <nav className="main-nav">
+          {navigation.map(({ to, label, icon: Icon }) => (
+            <Link key={to} to={to} className={pathname.startsWith(to) ? "nav-link active" : "nav-link"} title={collapsed ? label : undefined}>
+              <Icon size={18} /><span>{!collapsed && label}</span>
+              {!collapsed && to === "/inbox" && <span className="nav-live-dot" />}
+            </Link>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="system-status"><Activity size={15} /><span>{!collapsed && "Services connected"}</span><i /></div>
+          <button className="user-menu" onClick={logout} title="Sign out">
+            <div className="user-avatar">{initials(user.name)}</div>
+            {!collapsed && <><div className="user-copy"><strong>{user.name}</strong><span>{user.email}</span></div><LogOut size={16} /></>}
+          </button>
+        </div>
+      </aside>
+      <main className="main-content">{children}</main>
+    </div>
+  );
+}
