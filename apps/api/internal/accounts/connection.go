@@ -112,6 +112,11 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 			accountJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not save OpenWA webhook"})
 			return
 		}
+	} else {
+		if err = h.openwa.UpdateWebhook(r.Context(), a.sessionID, a.webhookID, h.webhookURL, h.webhookSecret); err != nil {
+			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not update OpenWA webhook subscriptions"})
+			return
+		}
 	}
 
 	if sessionStatus == "ready" {

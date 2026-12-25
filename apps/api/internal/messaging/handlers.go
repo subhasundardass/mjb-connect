@@ -1,0 +1,298 @@
+package messaging
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mjb-group/mjb-connect/internal/auth"
+)
+
+type Handler struct {
+	db *pgxpool.Pool
+	webhookSecret string
+}
+
+func NewHandler(db *pgxpool.Pool, secret string) *Handler {
+	return &Handler{db: db, webhookSecret: secret}
+}
+
+type delivery struct {
+	Event string `json:"event"`
+	SessionID string `json:"sessionId"`
+	IdempotencyKey string `json:"idempotencyKey"`
+	DeliveryID string `json:"deliveryId"`
+	Data json.RawMessage `json:"data"`
+}
+
+type inboundMessage struct {
+	ID string `json:"id"`
+	From string `json:"from"`
+	To string `json:"to"`
+	ChatID string `json:"chatId"`
+	Body string `json:"body"`
+	Type string `json:"type"`
+	Timestamp int64 `json:"timestamp"`
+	FromMe bool `json:"fromMe"`
+	IsGroup bool `json:"isGroup"`
+	Kind string `json:"kind"`
+	Author string `json:"author"`
+	Contact struct {
+		Name string `json:"name"`
+		PushName string `json:"pushName"`
+	} `json:"contact"`
+	Media json.RawMessage `json:"media"`
+	Caption string `json:"caption"`
+}
+
+func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
+	if h.webhookSecret == "" {
+		http.Error(w, "Webhook is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "Invalid webhook body", http.StatusBadRequest)
+		return
+	}
+	signature := strings.TrimSpace(r.Header.Get("X-OpenWA-Signature"))
+	if !verifyOpenWASignature(raw, signature, h.webhookSecret) {
+		http.Error(w, "Invalid webhook signature", http.StatusUnauthorized)
+		return
+	}
+
+	var event delivery
+	if err := json.Unmarshal(raw, &event); err != nil || event.Event == "" || event.SessionID == "" {
+		http.Error(w, "Invalid webhook payload", http.StatusBadRequest)
+		return
+	}
+	if event.Event != "message.received" {
+		status := ""
+		switch event.Event {
+		case "session.authenticated":
+			status = "connected"
+		case "session.disconnected":
+			status = "disconnected"
+		case "session.qr":
+			status = "connecting"
+		case "session.status":
+			var state struct { Status string `json:"status"` }
+			_ = json.Unmarshal(event.Data, &state)
+			switch strings.ToLower(state.Status) {
+			case "ready", "connected", "authenticated": status = "connected"
+			case "disconnected", "stopped": status = "disconnected"
+			case "initializing", "qr_ready", "authenticating", "qr", "connecting", "starting": status = "connecting"
+			case "failed", "error", "action_required": status = "error"
+			}
+		}
+		if status != "" {
+			if status == "connected" {
+				_, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status=$1,last_connected_at=NOW(),updated_at=NOW() WHERE openwa_session_id=$2`, status, event.SessionID)
+			} else {
+				_, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status=$1,updated_at=NOW() WHERE openwa_session_id=$2`, status, event.SessionID)
+			}
+			if err != nil { http.Error(w, "Could not update account status", http.StatusInternalServerError); return }
+		}
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if event.IdempotencyKey == "" || len(event.IdempotencyKey) > 512 || len(event.Data) == 0 {
+		http.Error(w, "Invalid message event", http.StatusBadRequest)
+		return
+	}
+	var msg inboundMessage
+	if err := json.Unmarshal(event.Data, &msg); err != nil {
+		http.Error(w, "Invalid message data", http.StatusBadRequest)
+		return
+	}
+	chatID := strings.TrimSpace(msg.ChatID)
+	if chatID == "" || msg.FromMe {
+		// Only inbound events are persisted by this module.
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if msg.Timestamp <= 0 || msg.Timestamp > time.Now().Add(24*time.Hour).Unix() {
+		http.Error(w, "Invalid message timestamp", http.StatusBadRequest)
+		return
+	}
+	if msg.Type == "" {
+		msg.Type = "unknown"
+	}
+	if len(msg.Type) > 30 {
+		http.Error(w, "Invalid message type", http.StatusBadRequest)
+		return
+	}
+	senderJID := strings.TrimSpace(msg.Author)
+	if senderJID == "" {
+		senderJID = strings.TrimSpace(msg.From)
+	}
+	senderName := strings.TrimSpace(msg.Contact.PushName)
+	if senderName == "" {
+		senderName = strings.TrimSpace(msg.Contact.Name)
+	}
+	if senderName == "" {
+		senderName = senderJID
+	}
+	if len([]rune(senderName)) > 200 {
+		senderName = string([]rune(senderName)[:200])
+	}
+	body := msg.Body
+	if body == "" && msg.Caption != "" {
+		body = msg.Caption
+	}
+
+	ctx := r.Context()
+	var accountID, organizationID int64
+	err = h.db.QueryRow(ctx, `SELECT id, organization_id FROM whatsapp_accounts WHERE openwa_session_id=$1`, event.SessionID).
+		Scan(&accountID, &organizationID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Unknown sessions must not be acknowledged: OpenWA should retry after configuration is fixed.
+		http.Error(w, "Unknown WhatsApp session", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Could not resolve WhatsApp account", http.StatusInternalServerError)
+		return
+	}
+
+	var groupID *int64
+	if strings.HasSuffix(chatID, "@g.us") {
+		var id int64
+		err = h.db.QueryRow(ctx, `SELECT id FROM chat_groups WHERE whatsapp_account_id=$1 AND external_id=$2`, accountID, chatID).Scan(&id)
+		if err == nil {
+			groupID = &id
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			http.Error(w, "Could not resolve group", http.StatusInternalServerError)
+			return
+		}
+	}
+
+	var contactID *int64
+	if senderJID != "" && strings.HasSuffix(senderJID, "@c.us") {
+		var id int64
+		err = h.db.QueryRow(ctx, `SELECT id FROM contacts WHERE organization_id=$1 AND phone_e164='+'||split_part($2,'@',1)`, organizationID, senderJID).Scan(&id)
+		if err == nil {
+			contactID = &id
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			http.Error(w, "Could not resolve sender contact", http.StatusInternalServerError)
+			return
+		}
+	}
+
+	metadata, _ := json.Marshal(map[string]json.RawMessage{"media": msg.Media})
+	_, err = h.db.Exec(ctx, `INSERT INTO messages (
+		organization_id, whatsapp_account_id, group_id, contact_id,
+		external_message_id, idempotency_key, chat_id, sender_jid, sender_name,
+		direction, message_type, body, sent_at, metadata, raw_payload
+	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'inbound',$10,$11,$12,$13::jsonb,$14::jsonb)
+	ON CONFLICT (whatsapp_account_id, idempotency_key) DO NOTHING`,
+		organizationID, accountID, groupID, contactID, msg.ID, event.IdempotencyKey,
+		chatID, nullString(senderJID), nullString(senderName), msg.Type, body,
+		time.Unix(msg.Timestamp, 0).UTC(), string(metadata), string(event.Data))
+	if err != nil {
+		http.Error(w, "Could not store inbound message", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		messageJSON(w, http.StatusUnauthorized, map[string]string{"error":"Authentication required"})
+		return
+	}
+	chatID := strings.TrimSpace(r.URL.Query().Get("chat_id"))
+	if chatID == "" || len(chatID) > 255 {
+		messageJSON(w, http.StatusBadRequest, map[string]string{"error":"A valid chat_id is required"})
+		return
+	}
+	limit := 50
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 100 {
+			messageJSON(w, http.StatusBadRequest, map[string]string{"error":"Limit must be between 1 and 100"})
+			return
+		}
+		limit = n
+	}
+	before := strings.TrimSpace(r.URL.Query().Get("before"))
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	query := `SELECT id, whatsapp_account_id, group_id, contact_id, external_message_id,
+		chat_id, sender_jid, sender_name, direction, message_type, body, sent_at, metadata
+		FROM messages WHERE organization_id=$1 AND chat_id=$2`
+	args := []any{user.OrganizationID, chatID}
+	if before != "" {
+		cursor, err := strconv.ParseInt(before, 10, 64)
+		if err != nil || cursor < 1 {
+			messageJSON(w, http.StatusBadRequest, map[string]string{"error":"Invalid before cursor"})
+			return
+		}
+		query += " AND id < $3"
+		args = append(args, cursor)
+	}
+	query += " ORDER BY id DESC LIMIT $" + strconv.Itoa(len(args)+1)
+	args = append(args, limit)
+	rows, err := h.db.Query(ctx, query, args...)
+	if err != nil {
+		messageJSON(w, http.StatusInternalServerError, map[string]string{"error":"Could not load messages"})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, accountID int64
+		var groupID, contactID *int64
+		var externalID, chat, senderJID, senderName, direction, typ, body string
+		var sentAt time.Time
+		var metadata []byte
+		if err := rows.Scan(&id,&accountID,&groupID,&contactID,&externalID,&chat,&senderJID,&senderName,&direction,&typ,&body,&sentAt,&metadata); err != nil {
+			messageJSON(w, http.StatusInternalServerError, map[string]string{"error":"Could not read messages"})
+			return
+		}
+		var decoded any
+		_ = json.Unmarshal(metadata, &decoded)
+		items = append(items, map[string]any{
+			"id":id,"account_id":accountID,"group_id":groupID,"contact_id":contactID,
+			"external_message_id":externalID,"chat_id":chat,"sender_jid":senderJID,
+			"sender_name":senderName,"direction":direction,"type":typ,"body":body,
+			"sent_at":sentAt,"metadata":decoded,
+		})
+	}
+	if rows.Err() != nil {
+		messageJSON(w, http.StatusInternalServerError, map[string]string{"error":"Could not read messages"})
+		return
+	}
+	messageJSON(w, http.StatusOK, map[string]any{"messages":items,"limit":limit})
+}
+
+func nullString(value string) any {
+	if value == "" { return nil }
+	return value
+}
+
+func messageJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+
+func verifyOpenWASignature(raw []byte, signature, secret string) bool {
+	if signature == "" || secret == "" { return false }
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write(raw)
+	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	return hmac.Equal([]byte(signature), []byte(expected))
+}

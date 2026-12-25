@@ -10,6 +10,7 @@ import (
 	"github.com/mjb-group/mjb-connect/internal/auth"
 	"github.com/mjb-group/mjb-connect/internal/contacts"
 	"github.com/mjb-group/mjb-connect/internal/groups"
+	"github.com/mjb-group/mjb-connect/internal/messaging"
 	"github.com/mjb-group/mjb-connect/internal/organization"
 	"github.com/mjb-group/mjb-connect/internal/openwa"
 	"github.com/mjb-group/mjb-connect/internal/users"
@@ -31,10 +32,11 @@ func NewRouter(
 	departmentHandler := organization.NewDepartmentHandler(db)
 	contactHandler := contacts.NewHandler(db)
 	groupHandler := groups.NewHandler(db, openWAClient)
+	messageHandler := messaging.NewHandler(db, openWAWebhookSecret)
 	accountHandler := accounts.NewHandler(db)
 	connectionHandler := accounts.NewConnectionHandler(db, openWAClient, openWAWebhookURL, openWAWebhookSecret)
 
-	router.Post("/webhooks/openwa", connectionHandler.Webhook)
+	router.Post("/webhooks/openwa", messageHandler.Webhook)
 
 	router.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -81,6 +83,11 @@ func NewRouter(
 		r.With(authHandler.RequirePermission("contacts.manage")).Post("/", contactHandler.Create)
 		r.With(authHandler.RequirePermission("contacts.manage")).Put("/{contactID}", contactHandler.Update)
 		r.With(authHandler.RequirePermission("contacts.manage")).Patch("/{contactID}/status", contactHandler.UpdateStatus)
+	})
+
+	router.Route("/messages", func(r chi.Router) {
+		r.Use(authHandler.RequireAuth)
+		r.With(authHandler.RequirePermission("messaging.read")).Get("/", messageHandler.List)
 	})
 
 	router.Route("/groups", func(r chi.Router) {
