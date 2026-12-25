@@ -260,3 +260,28 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+.mobile-header-actions{display:flex;align-items:center;gap:9px}
+.mobile-install-button{min-height:34px;display:inline-flex;align-items:center;gap:5px;padding:0 10px;border:1px solid #cfe5db;border-radius:8px;background:#f0f8f4;color:#08785d;font-size:11px;font-weight:700}
+@media(max-width:760px){
+  .data-card table,.data-card thead,.data-card tbody,.data-card tr,.data-card td{display:block;width:100%}
+  .data-card table thead{display:none}
+  .data-card table tbody{padding:7px}
+  .data-card table tbody tr{margin:0 0 9px;padding:7px 11px;border:1px solid #edf0f4;border-radius:9px;background:#fff}
+  .data-card table tbody tr:last-child{margin-bottom:0}
+  .data-card table tbody td{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:8px 0;border:0;border-bottom:1px solid #f1f3f5;text-align:right;line-height:1.45}
+  .data-card table tbody td:last-child{border-bottom:0}
+  .data-card table tbody td::before{content:attr(data-label);flex:0 0 34%;text-align:left;color:#8a96a5;font-size:10px;font-weight:650}
+  .data-card table tbody td[data-label="Group"] strong,.data-card table tbody td[data-label="Name"] strong{font-size:12px}
+  .data-card table tbody td[data-label="Sync"],.data-card table tbody td[data-label="Access"],.data-card table tbody td[data-label="Actions"]{justify-content:flex-end}
+  .data-card table tbody td[data-label="Sync"]::before,.data-card table tbody td[data-label="Access"]::before,.data-card table tbody td[data-label="Actions"]::before{flex:1}
+  .data-card table tbody td .button{min-height:36px}
+  .wall-item{gap:8px;padding:13px 11px}
+  .wall-direction{width:23px;height:23px}
+  .wall-avatar{width:30px;height:30px}
+  .wall-message-top{align-items:flex-start}
+  .wall-message-top strong{white-space:normal;line-height:1.35}
+  .wall-message-top time{font-size:9px}
+  .wall-message-sub{line-height:1.5;overflow-wrap:anywhere}
+}
