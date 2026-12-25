@@ -69,3 +69,6 @@ temp/
 *.tmp
 # API secrets
 apps/api/.env
+
+# OpenWA gateway persistent state (API key, DB and WhatsApp session)
+deployments/openwa/data/
