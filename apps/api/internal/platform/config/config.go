@@ -40,6 +40,9 @@ func Load() (Config, error) {
 	if configured != 0 && configured != len(openWAValues) {
 		return Config{}, errors.New("OPENWA_BASE_URL, OPENWA_API_KEY, OPENWA_WEBHOOK_URL and OPENWA_WEBHOOK_SECRET must be configured together")
 	}
+	if configured == len(openWAValues) && len(cfg.OpenWAWebhookSecret) < 16 {
+		return Config{}, errors.New("OPENWA_WEBHOOK_SECRET must contain at least 16 characters")
+	}
 	return cfg, nil
 }
 
