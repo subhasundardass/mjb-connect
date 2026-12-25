@@ -1,0 +1,80 @@
+package httpserver
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mjb-group/mjb-connect/internal/auth"
+	"github.com/mjb-group/mjb-connect/internal/users"
+	goredis "github.com/redis/go-redis/v9"
+)
+
+func NewRouter(
+	db *pgxpool.Pool,
+	redis *goredis.Client,
+	secureCookies bool,
+) http.Handler {
+	router := chi.NewRouter()
+
+	authHandler := auth.NewHandler(db, secureCookies)
+	userHandler := users.NewHandler(db)
+
+	router.Get("/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"status": "ok",
+		})
+	})
+
+	router.Get("/ready", func(w http.ResponseWriter, r *http.Request) {
+		if err := db.Ping(r.Context()); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+				"status": "not_ready",
+				"reason": "database unavailable",
+			})
+			return
+		}
+
+		if err := redis.Ping(r.Context()).Err(); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+				"status": "not_ready",
+				"reason": "redis unavailable",
+			})
+			return
+		}
+
+		writeJSON(w, http.StatusOK, map[string]string{
+			"status": "ready",
+		})
+	})
+
+	router.Route("/auth", func(r chi.Router) {
+		r.Post("/login", authHandler.Login)
+		r.Post("/logout", authHandler.Logout)
+
+		r.Group(func(r chi.Router) {
+			r.Use(authHandler.RequireAuth)
+
+			r.Get("/me", authHandler.Me)
+			r.Get("/permissions", authHandler.Permissions)
+
+			r.With(authHandler.RequirePermission("users.read")).
+				Get("/users", userHandler.ListUsers)
+
+			r.With(authHandler.RequirePermission("users.manage")).
+				Get("/roles", userHandler.ListRoles)
+
+			r.With(authHandler.RequirePermission("users.manage")).
+				Post("/users", userHandler.CreateUser)
+		})
+	})
+
+	return router
+}
+
+func writeJSON(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(data)
+}
