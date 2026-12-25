@@ -104,21 +104,50 @@ func(h *Handler)SyncMembers(w http.ResponseWriter,r *http.Request){
  _,err=tx.Exec(ctx,`UPDATE chat_groups SET subject=$1,description=$2,is_announcement=$3,synced_at=NOW(),updated_at=NOW() WHERE id=$4 AND organization_id=$5`,detail.Name,detail.Description,detail.IsAnnounce,id,u.OrganizationID)
  if err!=nil{respond(w,500,"Could not update group details");return}
  ids:=make([]string,0,len(detail.Participants))
+ contactsCreated:=int64(0)
+ contactsLinked:=int64(0)
  for _,p:=range detail.Participants{
   memberID:=strings.TrimSpace(p.ID);if memberID==""{continue};ids=append(ids,memberID)
   _,err=tx.Exec(ctx,`INSERT INTO group_members(group_id,external_jid,display_name,is_admin,left_at,updated_at)
    VALUES($1,$2,NULLIF($3,''),$4,NULL,NOW()) ON CONFLICT(group_id,external_jid) DO UPDATE SET
    display_name=COALESCE(NULLIF(EXCLUDED.display_name,''),group_members.display_name),is_admin=EXCLUDED.is_admin,left_at=NULL,updated_at=NOW()`,id,memberID,strings.TrimSpace(p.Name),p.IsAdmin||p.IsSuperAdmin)
   if err!=nil{respond(w,500,"Could not save group members");return}
-  _,err=tx.Exec(ctx,`UPDATE group_members gm SET contact_id=c.id FROM contacts c
-   WHERE gm.group_id=$1 AND gm.external_jid=$2 AND gm.contact_id IS NULL AND gm.external_jid LIKE '%@c.us'
-   AND c.organization_id=$3 AND c.phone_e164='+'||split_part(gm.external_jid,'@',1)`,id,memberID,u.OrganizationID)
-  if err!=nil{respond(w,500,"Could not match members to contacts");return}
+  // WhatsApp direct-chat JIDs contain a phone number. LID JIDs do not,
+  // so they are retained as group members but cannot safely create contacts.
+  if strings.HasSuffix(memberID, "@c.us") {
+   digits := strings.TrimSuffix(memberID, "@c.us")
+   validPhone := len(digits) >= 8 && len(digits) <= 15
+   for _, ch := range digits {
+    if ch < '0' || ch > '9' { validPhone = false; break }
+   }
+   if validPhone {
+    phone := "+" + digits
+    name := strings.TrimSpace(p.Name)
+    if name == "" { name = phone }
+    if utf8.RuneCountInString(name) > 200 { name = string([]rune(name)[:200]) }
+    var contactID int64
+    err = tx.QueryRow(ctx, `INSERT INTO contacts(organization_id,display_name,phone_e164)
+     VALUES($1,$2,$3)
+     ON CONFLICT (organization_id,phone_e164) WHERE phone_e164 IS NOT NULL DO NOTHING
+     RETURNING id`, u.OrganizationID, name, phone).Scan(&contactID)
+    if errors.Is(err, pgx.ErrNoRows) {
+     err = tx.QueryRow(ctx, `SELECT id FROM contacts WHERE organization_id=$1 AND phone_e164=$2`,
+      u.OrganizationID, phone).Scan(&contactID)
+    } else if err == nil {
+     contactsCreated++
+    }
+    if err != nil { respond(w,500,"Could not create or find participant contact"); return }
+    _, err = tx.Exec(ctx, `UPDATE group_members SET contact_id=$1,updated_at=NOW()
+     WHERE group_id=$2 AND external_jid=$3 AND contact_id IS DISTINCT FROM $1`, contactID, id, memberID)
+    if err != nil { respond(w,500,"Could not link participant contact"); return }
+    contactsLinked++
+   }
+  }
  }
  _,err=tx.Exec(ctx,`UPDATE group_members SET left_at=NOW(),updated_at=NOW() WHERE group_id=$1 AND left_at IS NULL AND NOT(external_jid=ANY($2::text[]))`,id,ids)
  if err!=nil{respond(w,500,"Could not update departed members");return}
  if err=tx.Commit(ctx);err!=nil{respond(w,500,"Could not complete member sync");return}
- jsonResponse(w,200,map[string]int64{"group_id":id,"members_synced":int64(len(ids))})
+ jsonResponse(w,200,map[string]int64{"group_id":id,"members_synced":int64(len(ids)),"contacts_created":contactsCreated,"contacts_linked":contactsLinked})
 }
 func(h *Handler)Members(w http.ResponseWriter,r *http.Request){
  u,ok:=auth.UserFromContext(r.Context());if !ok{respond(w,401,"Authentication required");return};id,ok:=idParam(w,chi.URLParam(r,"groupID"));if !ok{return}
