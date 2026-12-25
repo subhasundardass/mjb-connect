@@ -258,8 +258,8 @@ func (h *OutboundHandler) Get(w http.ResponseWriter, r *http.Request) {
 	err = h.db.QueryRow(r.Context(), `SELECT id, whatsapp_account_id, chat_id, external_message_id,
 		direction, message_type, body, status, COALESCE(error_message,''), sent_at, created_at, updated_at
 		FROM messages WHERE id=$1 AND organization_id=$2
-		AND (chat_id NOT LIKE '%@g.us' OR EXISTS (
-			SELECT 1 FROM chat_groups gx WHERE gx.whatsapp_account_id=messages.whatsapp_account_id AND gx.external_id=messages.chat_id
+		AND ((messages.group_id IS NULL AND chat_id NOT LIKE '%@g.us') OR EXISTS (
+			SELECT 1 FROM chat_groups gx WHERE gx.id=COALESCE(messages.group_id,(SELECT gg.id FROM chat_groups gg WHERE gg.whatsapp_account_id=messages.whatsapp_account_id AND gg.external_id=messages.chat_id LIMIT 1))
 			AND (EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$3 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=messages.organization_id))
 			OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$3))
 		))`, id, user.OrganizationID, user.ID).Scan(
