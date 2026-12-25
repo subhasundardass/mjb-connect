@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mjb-group/mjb-connect/internal/accounts"
 	"github.com/mjb-group/mjb-connect/internal/auth"
 	"github.com/mjb-group/mjb-connect/internal/contacts"
 	"github.com/mjb-group/mjb-connect/internal/organization"
@@ -24,68 +25,44 @@ func NewRouter(
 	userHandler := users.NewHandler(db)
 	departmentHandler := organization.NewDepartmentHandler(db)
 	contactHandler := contacts.NewHandler(db)
+	accountHandler := accounts.NewHandler(db)
 
 	router.Get("/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{
-			"status": "ok",
-		})
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
 	router.Get("/ready", func(w http.ResponseWriter, r *http.Request) {
 		if err := db.Ping(r.Context()); err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
-				"status": "not_ready",
-				"reason": "database unavailable",
-			})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready", "reason": "database unavailable"})
 			return
 		}
-
 		if err := redis.Ping(r.Context()).Err(); err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
-				"status": "not_ready",
-				"reason": "redis unavailable",
-			})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready", "reason": "redis unavailable"})
 			return
 		}
-
-		writeJSON(w, http.StatusOK, map[string]string{
-			"status": "ready",
-		})
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 
 	router.Route("/auth", func(r chi.Router) {
 		r.Post("/login", authHandler.Login)
 		r.Post("/logout", authHandler.Logout)
-
 		r.Group(func(r chi.Router) {
 			r.Use(authHandler.RequireAuth)
-
 			r.Get("/me", authHandler.Me)
 			r.Get("/permissions", authHandler.Permissions)
-
-			r.With(authHandler.RequirePermission("users.read")).
-				Get("/users", userHandler.ListUsers)
-
-			r.With(authHandler.RequirePermission("users.manage")).
-				Get("/roles", userHandler.ListRoles)
-
-			r.With(authHandler.RequirePermission("users.manage")).
-				Post("/users", userHandler.CreateUser)
+			r.With(authHandler.RequirePermission("users.read")).Get("/users", userHandler.ListUsers)
+			r.With(authHandler.RequirePermission("users.manage")).Get("/roles", userHandler.ListRoles)
+			r.With(authHandler.RequirePermission("users.manage")).Post("/users", userHandler.CreateUser)
 		})
 	})
 
 	router.Route("/organization", func(r chi.Router) {
 		r.Use(authHandler.RequireAuth)
-		r.With(authHandler.RequirePermission("departments.read")).
-			Get("/departments", departmentHandler.ListDepartments)
-		r.With(authHandler.RequirePermission("departments.read")).
-			Get("/departments/{departmentID}", departmentHandler.GetDepartment)
-		r.With(authHandler.RequirePermission("departments.manage")).
-			Post("/departments", departmentHandler.CreateDepartment)
-		r.With(authHandler.RequirePermission("departments.manage")).
-			Put("/departments/{departmentID}", departmentHandler.UpdateDepartment)
-		r.With(authHandler.RequirePermission("departments.manage")).
-			Patch("/departments/{departmentID}/status", departmentHandler.UpdateDepartmentStatus)
+		r.With(authHandler.RequirePermission("departments.read")).Get("/departments", departmentHandler.ListDepartments)
+		r.With(authHandler.RequirePermission("departments.read")).Get("/departments/{departmentID}", departmentHandler.GetDepartment)
+		r.With(authHandler.RequirePermission("departments.manage")).Post("/departments", departmentHandler.CreateDepartment)
+		r.With(authHandler.RequirePermission("departments.manage")).Put("/departments/{departmentID}", departmentHandler.UpdateDepartment)
+		r.With(authHandler.RequirePermission("departments.manage")).Patch("/departments/{departmentID}/status", departmentHandler.UpdateDepartmentStatus)
 	})
 
 	router.Route("/contacts", func(r chi.Router) {
@@ -95,6 +72,14 @@ func NewRouter(
 		r.With(authHandler.RequirePermission("contacts.manage")).Post("/", contactHandler.Create)
 		r.With(authHandler.RequirePermission("contacts.manage")).Put("/{contactID}", contactHandler.Update)
 		r.With(authHandler.RequirePermission("contacts.manage")).Patch("/{contactID}/status", contactHandler.UpdateStatus)
+	})
+
+	router.Route("/accounts", func(r chi.Router) {
+		r.Use(authHandler.RequireAuth)
+		r.With(authHandler.RequirePermission("accounts.read")).Get("/", accountHandler.List)
+		r.With(authHandler.RequirePermission("accounts.read")).Get("/{accountID}", accountHandler.Get)
+		r.With(authHandler.RequirePermission("accounts.manage")).Post("/", accountHandler.Create)
+		r.With(authHandler.RequirePermission("accounts.manage")).Put("/{accountID}", accountHandler.Update)
 	})
 
 	return router
