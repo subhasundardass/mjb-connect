@@ -41,7 +41,8 @@ function InboxPage() {
     try {
       const result = await api.get<{ conversations: Conversation[] }>(`/conversations?status=${filter}&limit=60&search=${encodeURIComponent(search)}`);
       setConversations(result.conversations);
-      setSelected((current) => current ? result.conversations.find((item) => item.id === current.id) ?? current : result.conversations[0] ?? null);
+      const requestedChat = new URLSearchParams(window.location.search).get("chat_id");
+      setSelected((current) => current ? result.conversations.find((item) => item.id === current.id) ?? current : (requestedChat ? result.conversations.find((item) => item.chat_id === requestedChat) : undefined) ?? result.conversations[0] ?? null);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load inbox"); }
     finally { setLoading(false); }
   }, [filter, search]);
