@@ -118,7 +118,7 @@ func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		if err = h.openwa.UpdateWebhook(r.Context(), a.sessionID, a.webhookID, a.webhookURL, h.webhookSecret); err != nil {
+		if err = h.openwa.UpdateWebhook(r.Context(), a.sessionID, a.webhookID, h.webhookURL, h.webhookSecret); err != nil {
 			log.Printf("OpenWA UpdateWebhook failed (account_id=%d, session_id=%q): %v", a.id, a.sessionID, err)
 			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not update OpenWA webhook subscriptions"})
 			return
