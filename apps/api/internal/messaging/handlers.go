@@ -276,9 +276,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	query := `SELECT id, whatsapp_account_id, group_id, contact_id, external_message_id,
 		chat_id, sender_jid, sender_name, direction, message_type, body, sent_at, metadata, status, COALESCE(error_message,'')
-		FROM messages WHERE organization_id=$1 AND chat_id=$2 ` + `AND (messages.chat_id NOT LIKE '%@g.us' OR EXISTS (
+		FROM messages WHERE organization_id=$1 AND chat_id=$2 ` + `AND ((messages.group_id IS NULL AND messages.chat_id NOT LIKE '%@g.us') OR EXISTS (
 		SELECT 1 FROM chat_groups gx
-		WHERE gx.whatsapp_account_id=messages.whatsapp_account_id AND gx.external_id=messages.chat_id
+		WHERE gx.id=COALESCE(messages.group_id,(SELECT gg.id FROM chat_groups gg WHERE gg.whatsapp_account_id=messages.whatsapp_account_id AND gg.external_id=messages.chat_id LIMIT 1))
 		AND (
 			EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$3 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=messages.organization_id))
 			OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$3)
@@ -385,9 +385,9 @@ func (h *Handler) Wall(w http.ResponseWriter, r *http.Request) {
 		AND ($4='' OR m.direction=$4)
 		AND ($5='' OR m.body ILIKE '%'||$5||'%' OR m.sender_name ILIKE '%'||$5||'%' OR m.sender_jid ILIKE '%'||$5||'%' OR m.chat_id ILIKE '%'||$5||'%' OR g.subject ILIKE '%'||$5||'%' OR c.display_name ILIKE '%'||$5||'%')
 		AND ($6=0 OR m.id<$6)
-		AND (m.chat_id NOT LIKE '%@g.us' OR EXISTS (
+		AND ((m.group_id IS NULL AND m.chat_id NOT LIKE '%@g.us') OR EXISTS (
 			SELECT 1 FROM chat_groups gx
-			WHERE gx.whatsapp_account_id=m.whatsapp_account_id AND gx.external_id=m.chat_id
+			WHERE gx.id=COALESCE(m.group_id,(SELECT gg.id FROM chat_groups gg WHERE gg.whatsapp_account_id=m.whatsapp_account_id AND gg.external_id=m.chat_id LIMIT 1))
 			AND (
 				EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$8 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=m.organization_id))
 				OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$8)
