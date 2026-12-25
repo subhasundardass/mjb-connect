@@ -322,6 +322,94 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	messageJSON(w, http.StatusOK, map[string]any{"messages":items,"limit":limit})
 }
 
+// Wall returns organization-wide messages in reverse chronological order.
+func (h *Handler) Wall(w http.ResponseWriter, r *http.Request) {
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		messageJSON(w, http.StatusUnauthorized, map[string]string{"error": "Authentication required"})
+		return
+	}
+	chatID := strings.TrimSpace(r.URL.Query().Get("chat_id"))
+	direction := strings.TrimSpace(r.URL.Query().Get("direction"))
+	search := strings.TrimSpace(r.URL.Query().Get("search"))
+	if len(chatID) > 255 || (direction != "" && direction != "inbound" && direction != "outbound") || len([]rune(search)) > 100 {
+		messageJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid message wall filters"})
+		return
+	}
+	accountID := int64(0)
+	if raw := r.URL.Query().Get("account_id"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 1 {
+			messageJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid account_id"})
+			return
+		}
+		accountID = n
+	}
+	before := int64(0)
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 1 {
+			messageJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid before cursor"})
+			return
+		}
+		before = n
+	}
+	limit := 50
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 100 {
+			messageJSON(w, http.StatusBadRequest, map[string]string{"error": "Limit must be between 1 and 100"})
+			return
+		}
+		limit = n
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	rows, err := h.db.Query(ctx, `SELECT m.id,m.whatsapp_account_id,a.name,m.chat_id,
+		COALESCE(g.subject,c.display_name,NULLIF(split_part(m.sender_name,'@',1),''),NULLIF(split_part(m.chat_id,'@',1),''),m.chat_id),
+		m.group_id,m.contact_id,m.sender_jid,COALESCE(m.sender_name,''),m.direction,m.message_type,m.body,m.status,m.sent_at
+		FROM messages m
+		JOIN whatsapp_accounts a ON a.id=m.whatsapp_account_id
+		LEFT JOIN chat_groups g ON g.id=m.group_id
+		LEFT JOIN contacts c ON c.id=m.contact_id
+		WHERE m.organization_id=$1
+		AND ($2='' OR m.chat_id=$2)
+		AND ($3=0 OR m.whatsapp_account_id=$3)
+		AND ($4='' OR m.direction=$4)
+		AND ($5='' OR m.body ILIKE '%'||$5||'%' OR m.sender_name ILIKE '%'||$5||'%' OR m.sender_jid ILIKE '%'||$5||'%' OR m.chat_id ILIKE '%'||$5||'%' OR g.subject ILIKE '%'||$5||'%' OR c.display_name ILIKE '%'||$5||'%')
+		AND ($6=0 OR m.id<$6)
+		ORDER BY m.sent_at DESC,m.id DESC LIMIT $7`,
+		user.OrganizationID, chatID, accountID, direction, search, before, limit)
+	if err != nil {
+		messageJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not load message wall"})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0, limit)
+	var nextBefore int64
+	for rows.Next() {
+		var id, accID int64
+		var groupID, contactID *int64
+		var accountName, chat, title, senderJID, senderName, dir, typ, body, status string
+		var sentAt time.Time
+		if err := rows.Scan(&id,&accID,&accountName,&chat,&title,&groupID,&contactID,&senderJID,&senderName,&dir,&typ,&body,&status,&sentAt); err != nil {
+			messageJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not read message wall"})
+			return
+		}
+		items = append(items, map[string]any{
+			"id":id,"account_id":accID,"account_name":accountName,"chat_id":chat,"chat_title":title,
+			"group_id":groupID,"contact_id":contactID,"sender_jid":senderJID,"sender_name":senderName,
+			"direction":dir,"type":typ,"body":body,"status":status,"sent_at":sentAt,
+		})
+		nextBefore = id
+	}
+	if rows.Err() != nil {
+		messageJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not read message wall"})
+		return
+	}
+	messageJSON(w, http.StatusOK, map[string]any{"messages":items,"limit":limit,"next_before":nextBefore})
+}
+
 func nullString(value string) any {
 	if value == "" { return nil }
 	return value
