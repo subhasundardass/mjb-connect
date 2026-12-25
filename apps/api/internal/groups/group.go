@@ -100,6 +100,9 @@ func(h *Handler)SyncMembers(w http.ResponseWriter,r *http.Request){
  if errors.Is(err,pgx.ErrNoRows){respond(w,404,"Group not found");return};if err!=nil{respond(w,500,"Could not load group");return}
  if a.SessionID==""||a.Status!="connected"{respond(w,409,"Connect the WhatsApp account before syncing members");return}
  detail,err:=h.openwa.GetGroup(ctx,a.SessionID,jid);if err!=nil{respond(w,502,"Could not retrieve group details from OpenWA");return}
+ // An empty participant response can be a partial or malformed OpenWA response.
+ // Do not interpret it as every member having left the group.
+ if len(detail.Participants)==0{respond(w,502,"OpenWA returned no group participants; existing members were not changed");return}
  tx,err:=h.db.Begin(ctx);if err!=nil{respond(w,500,"Could not start member sync");return};defer tx.Rollback(ctx)
  _,err=tx.Exec(ctx,`UPDATE chat_groups SET subject=$1,description=$2,is_announcement=$3,synced_at=NOW(),updated_at=NOW() WHERE id=$4 AND organization_id=$5`,detail.Name,detail.Description,detail.IsAnnounce,id,u.OrganizationID)
  if err!=nil{respond(w,500,"Could not update group details");return}
@@ -114,13 +117,8 @@ func(h *Handler)SyncMembers(w http.ResponseWriter,r *http.Request){
   if err!=nil{respond(w,500,"Could not save group members");return}
   // WhatsApp direct-chat JIDs contain a phone number. LID JIDs do not,
   // so they are retained as group members but cannot safely create contacts.
-  if strings.HasSuffix(memberID, "@c.us") {
-   digits := strings.TrimSuffix(memberID, "@c.us")
-   validPhone := len(digits) >= 8 && len(digits) <= 15
-   for _, ch := range digits {
-    if ch < '0' || ch > '9' { validPhone = false; break }
-   }
-   if validPhone {
+  if phone, validPhone := contactPhoneFromJID(memberID); validPhone {
+    digits := strings.TrimPrefix(phone, "+")
     phone := "+" + digits
     name := strings.TrimSpace(p.Name)
     if name == "" { name = phone }
@@ -137,11 +135,10 @@ func(h *Handler)SyncMembers(w http.ResponseWriter,r *http.Request){
      contactsCreated++
     }
     if err != nil { respond(w,500,"Could not create or find participant contact"); return }
-    _, err = tx.Exec(ctx, `UPDATE group_members SET contact_id=$1,updated_at=NOW()
+    result, updateErr := tx.Exec(ctx, `UPDATE group_members SET contact_id=$1,updated_at=NOW()
      WHERE group_id=$2 AND external_jid=$3 AND contact_id IS DISTINCT FROM $1`, contactID, id, memberID)
-    if err != nil { respond(w,500,"Could not link participant contact"); return }
-    contactsLinked++
-   }
+    if updateErr != nil { respond(w,500,"Could not link participant contact"); return }
+    if result.RowsAffected() > 0 { contactsLinked++ }
   }
  }
  _,err=tx.Exec(ctx,`UPDATE group_members SET left_at=NOW(),updated_at=NOW() WHERE group_id=$1 AND left_at IS NULL AND NOT(external_jid=ANY($2::text[]))`,id,ids)
@@ -149,6 +146,17 @@ func(h *Handler)SyncMembers(w http.ResponseWriter,r *http.Request){
  if err=tx.Commit(ctx);err!=nil{respond(w,500,"Could not complete member sync");return}
  jsonResponse(w,200,map[string]int64{"group_id":id,"members_synced":int64(len(ids)),"contacts_created":contactsCreated,"contacts_linked":contactsLinked})
 }
+
+func contactPhoneFromJID(jid string) (string, bool) {
+ if !strings.HasSuffix(jid, "@c.us") { return "", false }
+ digits := strings.TrimSuffix(jid, "@c.us")
+ if len(digits) < 8 || len(digits) > 15 { return "", false }
+ for _, ch := range digits {
+  if ch < '0' || ch > '9' { return "", false }
+ }
+ return "+" + digits, true
+}
+
 func(h *Handler)Members(w http.ResponseWriter,r *http.Request){
  u,ok:=auth.UserFromContext(r.Context());if !ok{respond(w,401,"Authentication required");return};id,ok:=idParam(w,chi.URLParam(r,"groupID"));if !ok{return}
  ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
