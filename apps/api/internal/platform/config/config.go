@@ -8,39 +8,42 @@ import (
 )
 
 type Config struct {
-	AppEnv      string
-	Port        string
-	LogLevel    string
+	AppEnv string
+	Port string
+	LogLevel string
 	DatabaseURL string
-	RedisURL    string
+	RedisURL string
+	OpenWABaseURL string
+	OpenWAAPIKey string
+	OpenWAWebhookURL string
+	OpenWAWebhookSecret string
 }
 
 func Load() (Config, error) {
-	// A missing .env file is fine in production.
 	_ = godotenv.Load()
-
 	cfg := Config{
-		AppEnv:      getEnv("APP_ENV", "development"),
-		Port:        getEnv("API_PORT", "8080"),
-		LogLevel:    getEnv("LOG_LEVEL", "info"),
+		AppEnv: getEnv("APP_ENV", "development"),
+		Port: getEnv("API_PORT", "8080"),
+		LogLevel: getEnv("LOG_LEVEL", "info"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
-		RedisURL:    os.Getenv("REDIS_URL"),
+		RedisURL: os.Getenv("REDIS_URL"),
+		OpenWABaseURL: os.Getenv("OPENWA_BASE_URL"),
+		OpenWAAPIKey: os.Getenv("OPENWA_API_KEY"),
+		OpenWAWebhookURL: os.Getenv("OPENWA_WEBHOOK_URL"),
+		OpenWAWebhookSecret: os.Getenv("OPENWA_WEBHOOK_SECRET"),
 	}
-
-	if cfg.DatabaseURL == "" {
-		return Config{}, errors.New("DATABASE_URL is required")
+	if cfg.DatabaseURL == "" { return Config{}, errors.New("DATABASE_URL is required") }
+	if cfg.RedisURL == "" { return Config{}, errors.New("REDIS_URL is required") }
+	openWAValues := []string{cfg.OpenWABaseURL, cfg.OpenWAAPIKey, cfg.OpenWAWebhookURL, cfg.OpenWAWebhookSecret}
+	configured := 0
+	for _, value := range openWAValues { if value != "" { configured++ } }
+	if configured != 0 && configured != len(openWAValues) {
+		return Config{}, errors.New("OPENWA_BASE_URL, OPENWA_API_KEY, OPENWA_WEBHOOK_URL and OPENWA_WEBHOOK_SECRET must be configured together")
 	}
-
-	if cfg.RedisURL == "" {
-		return Config{}, errors.New("REDIS_URL is required")
-	}
-
 	return cfg, nil
 }
 
 func getEnv(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
+	if value := os.Getenv(key); value != "" { return value }
 	return fallback
 }
