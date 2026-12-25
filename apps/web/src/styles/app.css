@@ -66,3 +66,25 @@
   .inbox-page{height:100%;min-height:0}
   .inbox-workspace{height:auto;min-height:0;flex:1}
 }
+
+/* Subtle, slim scrollbars for inbox content areas. */
+.conversation-list,.message-list,.details-panel,.main-content{
+  scrollbar-width:thin;
+  scrollbar-color:#dce3e8 #f8fafb;
+}
+.conversation-list::-webkit-scrollbar,
+.message-list::-webkit-scrollbar,
+.details-panel::-webkit-scrollbar,
+.main-content::-webkit-scrollbar{width:6px;height:6px}
+.conversation-list::-webkit-scrollbar-track,
+.message-list::-webkit-scrollbar-track,
+.details-panel::-webkit-scrollbar-track,
+.main-content::-webkit-scrollbar-track{background:#f8fafb}
+.conversation-list::-webkit-scrollbar-thumb,
+.message-list::-webkit-scrollbar-thumb,
+.details-panel::-webkit-scrollbar-thumb,
+.main-content::-webkit-scrollbar-thumb{background:#dce3e8;border-radius:8px;border:1px solid #f8fafb}
+.conversation-list::-webkit-scrollbar-thumb:hover,
+.message-list::-webkit-scrollbar-thumb:hover,
+.details-panel::-webkit-scrollbar-thumb:hover,
+.main-content::-webkit-scrollbar-thumb:hover{background:#c8d2da}
