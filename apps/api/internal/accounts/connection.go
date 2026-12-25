@@ -31,7 +31,6 @@ func NewConnectionHandler(db *pgxpool.Pool, client *openwa.Client, webhookURL, w
 
 type accountConnection struct {
 	id int64
-	sessionKey string
 	sessionID string
 	webhookID string
 	organizationID int64
@@ -43,7 +42,7 @@ func (h *ConnectionHandler) loadAccount(r *http.Request) (accountConnection, err
 	id, err := strconv.ParseInt(chi.URLParam(r, "accountID"), 10, 64)
 	if err != nil || id < 1 { return accountConnection{}, errors.New("invalid account ID") }
 	var a accountConnection
-	err = h.db.QueryRow(r.Context(), `SELECT id, session_key,
+	err = h.db.QueryRow(r.Context(), `SELECT id,
 		COALESCE(openwa_session_id, ''), COALESCE(openwa_webhook_id, ''), organization_id
 		FROM whatsapp_accounts WHERE id=$1 AND organization_id=$2`, id, user.OrganizationID).
 		Scan(&a.id, &a.sessionKey, &a.sessionID, &a.webhookID, &a.organizationID)
