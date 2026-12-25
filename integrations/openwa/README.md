@@ -1,35 +1,35 @@
 # OpenWA Gateway Integration
 
-MJB Connect uses the upstream OpenWA gateway as a separate service. The Go API does not run WhatsApp Web or manage browser sessions itself; it calls the gateway over its REST API.
+MJB Connect uses the upstream OpenWA gateway as a separate service. The Go API does not run WhatsApp Web or manage browser sessions itself; it calls the gateway REST API.
 
-## Deploy OpenWA
+## Deploy the gateway
 
-Deploy the upstream project using its official instructions:
+Follow [the MJB Connect deployment guide](../../deployments/openwa/README.md). It runs the upstream OpenWA Docker image with persistent local data and binds the gateway to host loopback only.
 
-- Repository: https://github.com/rmyndharis/OpenWA
-- Installation guide: https://docs.open-wa.org/
-- API documentation: https://docs.open-wa.org/api
+Upstream project and documentation:
 
-Keep the gateway private to the application network. Do not expose its API key to the browser.
-
-Create an unscoped OpenWA API key with permission to create/start/read sessions and register webhooks. Store it only in the API environment.
+- https://github.com/rmyndharis/OpenWA
+- https://docs.open-wa.org/getting-started/installation
+- https://docs.open-wa.org/getting-started/first-session
+- https://docs.open-wa.org/guides/webhooks
 
 ## Configure MJB Connect
 
 Set these variables in `apps/api/.env`:
 
 ```env
-OPENWA_BASE_URL=http://openwa:2785
-OPENWA_API_KEY=your-openwa-api-key
-OPENWA_WEBHOOK_URL=https://your-public-api-host/webhooks/openwa
-OPENWA_WEBHOOK_SECRET=use-a-random-secret-at-least-32-characters-long
+OPENWA_BASE_URL=http://127.0.0.1:2785
+OPENWA_API_KEY=<operator-api-key>
+OPENWA_WEBHOOK_URL=https://<your-public-api-domain>/webhooks/openwa
+OPENWA_WEBHOOK_SECRET=<random-secret-at-least-32-characters>
 ```
 
-- `OPENWA_BASE_URL` is the gateway origin, without the `/api` suffix.
-- `OPENWA_WEBHOOK_URL` must be reachable by OpenWA over HTTPS. The gateway blocks many private and loopback destinations by default.
-- Use the same webhook secret in the API and the webhook registration. Never commit real values.
+- `OPENWA_BASE_URL` is the gateway origin, without the `/api` suffix. Use `127.0.0.1:2785` when the Go API runs directly on the host.
+- `OPENWA_API_KEY` is an OpenWA operator-level key. Keep it only in the API environment.
+- `OPENWA_WEBHOOK_URL` must be publicly reachable over HTTPS and routed by Nginx to the Go API. OpenWA blocks private and loopback webhook destinations by default.
+- `OPENWA_WEBHOOK_SECRET` is shared with OpenWA when the API registers its webhook. Use at least 32 random characters.
 
-The four variables must be set together. Leaving all four empty disables the integration while the rest of the API remains usable.
+The three connection variables (base URL, API key, webhook URL) must be configured together. The webhook secret can be configured independently for local simulator tests, but is required when the real OpenWA connection is enabled. Never commit real values.
 
 ## API endpoints
 
@@ -42,10 +42,10 @@ All account endpoints require the existing MJB Connect session and permissions.
 | GET | `/accounts/{id}/connection` | `accounts.read` | Read live session status from OpenWA |
 | POST | `/accounts/{id}/disconnect` | `accounts.manage` | Stop the OpenWA session |
 
-The API stores the OpenWA session and webhook IDs internally. They are not included in normal account responses.
+The API stores OpenWA session and webhook IDs internally. They are not included in normal account responses.
 
-OpenWA sends signed session lifecycle webhooks to `POST /webhooks/openwa`. The API verifies the HMAC-SHA256 signature against the raw request body before updating the account status.
+OpenWA sends signed lifecycle and inbound-message webhooks to `POST /webhooks/openwa`. The API verifies the HMAC-SHA256 signature against the raw request body before processing events.
 
-## Local testing note
+## Local testing
 
-For local development, OpenWA must be able to reach the configured webhook URL. A localhost URL on the developer machine is not reachable from a separate OpenWA container. Use a reachable HTTPS development endpoint or a network route explicitly allowed by the gateway's SSRF configuration.
+A simulator test exercises the Go webhook handler only. A real integration test additionally requires a running OpenWA gateway, a linked WhatsApp session, and a public HTTPS webhook URL that OpenWA can reach.

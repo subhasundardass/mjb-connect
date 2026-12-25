@@ -1,0 +1,10 @@
+services:
+  openwa:
+    image: rmyndharis/openwa:v0.41.5
+    container_name: openwa-api
+    restart: unless-stopped
+    stop_grace_period: 90s
+    ports:
+      - "127.0.0.1:2785:2785"
+    volumes:
+      - ./data:/app/data
