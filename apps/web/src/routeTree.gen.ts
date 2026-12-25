@@ -131,6 +131,7 @@ export interface RootRouteChildren {
   InboxRoute: typeof InboxRoute
   LoginRoute: typeof LoginRoute
   SettingsRoute: typeof SettingsRoute
+  WallRoute: typeof WallRoute
 }
 
 declare module '@tanstack/react-router' {
