@@ -9,6 +9,7 @@ import (
 	"github.com/mjb-group/mjb-connect/internal/accounts"
 	"github.com/mjb-group/mjb-connect/internal/auth"
 	"github.com/mjb-group/mjb-connect/internal/contacts"
+	"github.com/mjb-group/mjb-connect/internal/conversations"
 	"github.com/mjb-group/mjb-connect/internal/groups"
 	"github.com/mjb-group/mjb-connect/internal/messaging"
 	"github.com/mjb-group/mjb-connect/internal/organization"
@@ -31,6 +32,7 @@ func NewRouter(
 	userHandler := users.NewHandler(db)
 	departmentHandler := organization.NewDepartmentHandler(db)
 	contactHandler := contacts.NewHandler(db)
+	conversationHandler := conversations.NewHandler(db)
 	groupHandler := groups.NewHandler(db, openWAClient)
 	messageHandler := messaging.NewHandler(db, openWAWebhookSecret)
 	outboundMessageHandler := messaging.NewOutboundHandler(db, openWAClient)
@@ -91,6 +93,15 @@ func NewRouter(
 		r.With(authHandler.RequirePermission("messaging.read")).Get("/", messageHandler.List)
 		r.With(authHandler.RequirePermission("messaging.read")).Get("/{messageID}", outboundMessageHandler.Get)
 		r.With(authHandler.RequirePermission("messaging.send")).Post("/", outboundMessageHandler.SendText)
+	})
+
+	router.Route("/conversations", func(r chi.Router) {
+		r.Use(authHandler.RequireAuth)
+		r.With(authHandler.RequirePermission("conversations.read")).Get("/", conversationHandler.List)
+		r.With(authHandler.RequirePermission("conversations.read")).Get("/{conversationID}", conversationHandler.Get)
+		r.With(authHandler.RequirePermission("conversations.manage")).Patch("/{conversationID}/assignment", conversationHandler.Assign)
+		r.With(authHandler.RequirePermission("conversations.manage")).Post("/{conversationID}/read", conversationHandler.MarkRead)
+		r.With(authHandler.RequirePermission("conversations.manage")).Patch("/{conversationID}/archive", conversationHandler.SetArchive)
 	})
 
 	router.Route("/groups", func(r chi.Router) {
