@@ -3,6 +3,8 @@ package groups
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -90,7 +92,7 @@ func (h *Handler) SetAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var extra any
-	if err := decoder.Decode(&extra); err == nil {
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		respond(w, http.StatusBadRequest, "Request must contain one JSON object")
 		return
 	}
