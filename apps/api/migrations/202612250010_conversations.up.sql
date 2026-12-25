@@ -58,6 +58,6 @@ ON CONFLICT DO NOTHING;
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id
 FROM roles r CROSS JOIN permissions p
-WHERE p.code = 'conversations.read'
+WHERE p.code IN ('conversations.read', 'conversations.manage')
   AND r.name = 'Manager' AND r.organization_id IS NOT NULL
 ON CONFLICT DO NOTHING;
