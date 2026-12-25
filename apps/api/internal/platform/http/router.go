@@ -74,7 +74,6 @@ func NewRouter(
 		})
 	})
 
-
 	router.Route("/organization", func(r chi.Router) {
 		r.Use(authHandler.RequireAuth)
 		r.With(authHandler.RequirePermission("departments.read")).
