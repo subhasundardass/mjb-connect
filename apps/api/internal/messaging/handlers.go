@@ -77,6 +77,26 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid webhook payload", http.StatusBadRequest)
 		return
 	}
+	if strings.HasPrefix(event.Event, "message.") && (event.IdempotencyKey == "" || len(event.IdempotencyKey) > 512 || len(event.Data) == 0) {
+		http.Error(w, "Invalid message event", http.StatusBadRequest)
+		return
+	}
+	if event.Event == "message.sent" {
+		if err := h.handleOutboundSent(r, event); err != nil {
+			http.Error(w, "Could not store outbound message event", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	if event.Event == "message.ack" || event.Event == "message.failed" || event.Event == "message.receipt" {
+		if err := h.handleOutboundStatus(r, event); err != nil {
+			http.Error(w, "Could not update outbound message status", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	if event.Event != "message.received" {
 		status := ""
 		switch event.Event {
@@ -197,7 +217,7 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		direction, message_type, body, sent_at, metadata, raw_payload
 	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'inbound',$10,$11,$12,$13::jsonb,$14::jsonb)
 	ON CONFLICT (whatsapp_account_id, idempotency_key) DO NOTHING`,
-		organizationID, accountID, groupID, contactID, msg.ID, event.IdempotencyKey,
+		organizationID, accountID, groupID, contactID, msg.ID, webhookIdempotencyKey(event),
 		chatID, nullString(senderJID), nullString(senderName), msg.Type, body,
 		time.Unix(msg.Timestamp, 0).UTC(), string(metadata), string(event.Data))
 	if err != nil {
@@ -231,7 +251,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	query := `SELECT id, whatsapp_account_id, group_id, contact_id, external_message_id,
-		chat_id, sender_jid, sender_name, direction, message_type, body, sent_at, metadata
+		chat_id, sender_jid, sender_name, direction, message_type, body, sent_at, metadata, status, COALESCE(error_message,'')
 		FROM messages WHERE organization_id=$1 AND chat_id=$2`
 	args := []any{user.OrganizationID, chatID}
 	if before != "" {
@@ -255,10 +275,10 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id, accountID int64
 		var groupID, contactID *int64
-		var externalID, chat, senderJID, senderName, direction, typ, body string
+		var externalID, chat, senderJID, senderName, direction, typ, body, status, errorMessage string
 		var sentAt time.Time
 		var metadata []byte
-		if err := rows.Scan(&id,&accountID,&groupID,&contactID,&externalID,&chat,&senderJID,&senderName,&direction,&typ,&body,&sentAt,&metadata); err != nil {
+		if err := rows.Scan(&id,&accountID,&groupID,&contactID,&externalID,&chat,&senderJID,&senderName,&direction,&typ,&body,&sentAt,&metadata,&status,&errorMessage); err != nil {
 			messageJSON(w, http.StatusInternalServerError, map[string]string{"error":"Could not read messages"})
 			return
 		}
@@ -268,7 +288,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			"id":id,"account_id":accountID,"group_id":groupID,"contact_id":contactID,
 			"external_message_id":externalID,"chat_id":chat,"sender_jid":senderJID,
 			"sender_name":senderName,"direction":direction,"type":typ,"body":body,
-			"sent_at":sentAt,"metadata":decoded,
+			"sent_at":sentAt,"metadata":decoded,"status":status,"error_message":errorMessage,
 		})
 	}
 	if rows.Err() != nil {
@@ -296,4 +316,9 @@ func verifyOpenWASignature(raw []byte, signature, secret string) bool {
 	_, _ = mac.Write(raw)
 	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	return hmac.Equal([]byte(signature), []byte(expected))
+}
+
+func webhookIdempotencyKey(event delivery) string {
+	sum := sha256.Sum256([]byte(event.Event + "\x00" + event.IdempotencyKey))
+	return event.Event + ":" + hex.EncodeToString(sum[:])
 }

@@ -27,3 +27,13 @@ func TestVerifyOpenWASignature(t *testing.T) {
 		t.Fatal("empty secret was accepted")
 	}
 }
+
+func TestWebhookIdempotencyKeyIncludesEvent(t *testing.T) {
+	base := delivery{IdempotencyKey:"same-message-key"}
+	received := webhookIdempotencyKey(delivery{Event:"message.received", IdempotencyKey:base.IdempotencyKey})
+	sent := webhookIdempotencyKey(delivery{Event:"message.sent", IdempotencyKey:base.IdempotencyKey})
+	if received == sent { t.Fatal("different event types must have different deduplication keys") }
+	if received != webhookIdempotencyKey(delivery{Event:"message.received", IdempotencyKey:base.IdempotencyKey}) {
+		t.Fatal("the same event and idempotency key must produce a stable key")
+	}
+}

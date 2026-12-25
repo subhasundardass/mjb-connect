@@ -69,3 +69,5 @@ temp/
 *.tmp
 # API secrets
 apps/api/.env
+apps/api/cookies.txt
+cookies.txt

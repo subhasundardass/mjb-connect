@@ -33,6 +33,7 @@ func NewRouter(
 	contactHandler := contacts.NewHandler(db)
 	groupHandler := groups.NewHandler(db, openWAClient)
 	messageHandler := messaging.NewHandler(db, openWAWebhookSecret)
+	outboundMessageHandler := messaging.NewOutboundHandler(db, openWAClient)
 	accountHandler := accounts.NewHandler(db)
 	connectionHandler := accounts.NewConnectionHandler(db, openWAClient, openWAWebhookURL, openWAWebhookSecret)
 
@@ -88,6 +89,8 @@ func NewRouter(
 	router.Route("/messages", func(r chi.Router) {
 		r.Use(authHandler.RequireAuth)
 		r.With(authHandler.RequirePermission("messaging.read")).Get("/", messageHandler.List)
+		r.With(authHandler.RequirePermission("messaging.read")).Get("/{messageID}", outboundMessageHandler.Get)
+		r.With(authHandler.RequirePermission("messaging.send")).Post("/", outboundMessageHandler.SendText)
 	})
 
 	router.Route("/groups", func(r chi.Router) {
