@@ -189,7 +189,10 @@ func migrateDown(ctx context.Context, pool *pgxpool.Pool) error {
 		!strings.HasPrefix(version, "202612250005") &&
 		!strings.HasPrefix(version, "202612250006") &&
 		!strings.HasPrefix(version, "202612250007") &&
-		!strings.HasPrefix(version, "202612250008") {
+		!strings.HasPrefix(version, "202612250008") &&
+		!strings.HasPrefix(version, "202612250009") &&
+		!strings.HasPrefix(version, "202612250010") &&
+		!strings.HasPrefix(version, "202612250011") {
 		return fmt.Errorf("unexpected migration version: %s", version)
 	}
 	file := filepath.Join(migrationsDir, version+".down.sql")
