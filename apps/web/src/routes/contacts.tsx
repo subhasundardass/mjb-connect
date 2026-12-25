@@ -154,12 +154,12 @@ function ContactsRoute() {
             <tbody>
               {filtered.map((contact) => (
                 <tr key={contact.id}>
-                  <td><strong>{contact.display_name}</strong></td>
-                  <td>{contact.phone_e164 || "—"}</td>
-                  <td>{contact.company_name || "—"}</td>
-                  <td>{contact.email || "—"}</td>
-                  <td><span className={contact.status === "active" ? "pill-success" : "pill-muted"}>{contact.status}</span></td>
-                  <td><button className="button button-secondary button-small" onClick={() => openEdit(contact)} aria-label={`Edit ${contact.display_name}`}><Pencil size={13} /> Edit</button></td>
+                  <td data-label="Name"><strong>{contact.display_name}</strong></td>
+                  <td data-label="Phone">{contact.phone_e164 || "—"}</td>
+                  <td data-label="Company">{contact.company_name || "—"}</td>
+                  <td data-label="Email">{contact.email || "—"}</td>
+                  <td data-label="Status"><span className={contact.status === "active" ? "pill-success" : "pill-muted"}>{contact.status}</span></td>
+                  <td data-label="Actions"><button className="button button-secondary button-small" onClick={() => openEdit(contact)} aria-label={`Edit ${contact.display_name}`}><Pencil size={13} /> Edit</button></td>
                 </tr>
               ))}
             </tbody>
