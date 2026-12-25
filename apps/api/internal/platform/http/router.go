@@ -9,6 +9,7 @@ import (
 	"github.com/mjb-group/mjb-connect/internal/accounts"
 	"github.com/mjb-group/mjb-connect/internal/auth"
 	"github.com/mjb-group/mjb-connect/internal/contacts"
+	"github.com/mjb-group/mjb-connect/internal/groups"
 	"github.com/mjb-group/mjb-connect/internal/organization"
 	"github.com/mjb-group/mjb-connect/internal/openwa"
 	"github.com/mjb-group/mjb-connect/internal/users"
@@ -29,6 +30,7 @@ func NewRouter(
 	userHandler := users.NewHandler(db)
 	departmentHandler := organization.NewDepartmentHandler(db)
 	contactHandler := contacts.NewHandler(db)
+	groupHandler := groups.NewHandler(db, openWAClient)
 	accountHandler := accounts.NewHandler(db)
 	connectionHandler := accounts.NewConnectionHandler(db, openWAClient, openWAWebhookURL, openWAWebhookSecret)
 
@@ -81,6 +83,14 @@ func NewRouter(
 		r.With(authHandler.RequirePermission("contacts.manage")).Patch("/{contactID}/status", contactHandler.UpdateStatus)
 	})
 
+	router.Route("/groups", func(r chi.Router) {
+		r.Use(authHandler.RequireAuth)
+		r.With(authHandler.RequirePermission("groups.read")).Get("/", groupHandler.List)
+		r.With(authHandler.RequirePermission("groups.read")).Get("/{groupID}", groupHandler.Get)
+		r.With(authHandler.RequirePermission("groups.read")).Get("/{groupID}/members", groupHandler.Members)
+		r.With(authHandler.RequirePermission("groups.manage")).Post("/{groupID}/sync-members", groupHandler.SyncMembers)
+	})
+
 	router.Route("/accounts", func(r chi.Router) {
 		r.Use(authHandler.RequireAuth)
 		r.With(authHandler.RequirePermission("accounts.read")).Get("/", accountHandler.List)
@@ -91,6 +101,7 @@ func NewRouter(
 		r.With(authHandler.RequirePermission("accounts.manage")).Get("/{accountID}/qr", connectionHandler.QR)
 		r.With(authHandler.RequirePermission("accounts.read")).Get("/{accountID}/connection", connectionHandler.Status)
 		r.With(authHandler.RequirePermission("accounts.manage")).Post("/{accountID}/disconnect", connectionHandler.Disconnect)
+		r.With(authHandler.RequirePermission("groups.manage")).Post("/{accountID}/groups/sync", groupHandler.Sync)
 	})
 
 	return router
