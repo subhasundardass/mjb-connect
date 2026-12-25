@@ -3,13 +3,11 @@ package groups
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/mjb-group/mjb-connect/internal/auth"
 )
 
@@ -176,5 +174,3 @@ func (h *Handler) SetAccess(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, http.StatusOK, map[string]any{"group_id": groupID, "assigned_users": len(input.UserIDs)})
 }
 
-var _ = errors.Is
-var _ = pgx.ErrNoRows
