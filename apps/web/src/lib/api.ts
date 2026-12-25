@@ -53,7 +53,7 @@ export type Contact = {
 };
 export type ChatGroup = {
   id: number; subject: string; external_id: string; status: string;
-  account_name?: string; member_count?: number;
+  category_id?: number | null; category_name?: string; account_name?: string; member_count?: number;
 };
 export type WhatsAppAccount = {
   id: number; name: string; provider: string; phone_number?: string; status: string;
