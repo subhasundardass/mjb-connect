@@ -107,6 +107,11 @@ func NewRouter(
 
 	router.Route("/groups", func(r chi.Router) {
 		r.Use(authHandler.RequireAuth)
+		r.With(authHandler.RequirePermission("groups.categories.manage")).Get("/categories", groupHandler.ListCategories)
+		r.With(authHandler.RequirePermission("groups.categories.manage")).Post("/categories", groupHandler.CreateCategory)
+		r.With(authHandler.RequirePermission("groups.categories.manage")).Put("/categories/{categoryID}", groupHandler.UpdateCategory)
+		r.With(authHandler.RequirePermission("groups.categories.manage")).Delete("/categories/{categoryID}", groupHandler.DeleteCategory)
+		r.With(authHandler.RequirePermission("groups.categories.manage")).Patch("/{groupID}/category", groupHandler.SetCategory)
 		r.With(authHandler.RequirePermission("groups.read")).Get("/", groupHandler.List)
 		r.With(authHandler.RequirePermission("groups.read")).Get("/{groupID}", groupHandler.Get)
 		r.With(authHandler.RequirePermission("groups.read")).Get("/{groupID}/members", groupHandler.Members)
