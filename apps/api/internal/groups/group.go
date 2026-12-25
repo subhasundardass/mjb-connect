@@ -48,8 +48,13 @@ func(h *Handler)Sync(w http.ResponseWriter,r *http.Request){
  external,err:=h.openwa.ListGroups(ctx,a.SessionID);if err!=nil{respond(w,502,"Could not retrieve groups from OpenWA");return}
  tx,err:=h.db.Begin(ctx);if err!=nil{respond(w,500,"Could not start group sync");return};defer tx.Rollback(ctx)
  ids:=make([]string,0,len(external))
+ seen:=make(map[string]struct{},len(external))
  for _,g:=range external{
   jid:=strings.TrimSpace(g.ID);if jid==""||!strings.HasSuffix(strings.ToLower(jid),"@g.us"){continue}
+  // OpenWA may return the same group more than once. Process each external
+  // group ID only once so counts and database writes reflect unique groups.
+  if _,exists:=seen[jid];exists{continue}
+  seen[jid]=struct{}{}
   name:=strings.TrimSpace(g.Name);if name==""{name=jid};if utf8.RuneCountInString(name)>255{name=string([]rune(name)[:255])}
   ids=append(ids,jid)
   _,err=tx.Exec(ctx,`INSERT INTO chat_groups(organization_id,whatsapp_account_id,external_id,subject,status,synced_at,updated_at)
