@@ -210,8 +210,8 @@ func (h *ConnectionHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 		switch strings.ToLower(data.Status) {
 		case "ready", "connected", "authenticated": status = "connected"
 		case "disconnected", "stopped": status = "disconnected"
-		case "qr", "connecting", "starting": status = "connecting"
-		case "error": status = "error"
+		case "initializing", "qr_ready", "authenticating", "qr", "connecting", "starting": status = "connecting"
+		case "failed", "error", "action_required": status = "error"
 		}
 	}
 	if status != "" {
