@@ -405,7 +405,7 @@ func (h *Handler) Wall(w http.ResponseWriter, r *http.Request) {
 			AND gx.organization_id=m.organization_id
 			AND (
 				EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$9 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=m.organization_id))
-				OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$8)
+				OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$9)
 			)
 		))
 		ORDER BY m.sent_at DESC,m.id DESC LIMIT $8`,
