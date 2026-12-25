@@ -53,3 +53,16 @@
 @media(max-width:760px){.account-page-actions{gap:5px}.account-page-actions .button{padding:0 8px;font-size:10px}.account-help{padding:12px}.account-card{min-width:0}}
 
 .qr-loading{width:232px;height:232px;margin:12px auto;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;border:1px dashed #dce5e9;border-radius:8px;background:#f8fafb;color:#7c8998;font-size:11px}
+
+/* Inbox layout: keep the workspace within the viewport and scroll each content pane. */
+.app-layout{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+.sidebar{height:100%;min-height:0}
+.main-content{height:100vh;height:100dvh;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.inbox-page{height:100%;min-height:0;display:flex;flex-direction:column}
+.inbox-workspace{height:auto;flex:1;min-height:0}
+.conversation-panel,.chat-panel,.details-panel{min-height:0}
+.conversation-list,.message-list,.details-panel{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:760px){
+  .inbox-page{height:100%;min-height:0}
+  .inbox-workspace{height:auto;min-height:0;flex:1}
+}
