@@ -91,6 +91,7 @@ func NewRouter(
 	router.Route("/messages", func(r chi.Router) {
 		r.Use(authHandler.RequireAuth)
 		r.With(authHandler.RequirePermission("messaging.read")).Get("/", messageHandler.List)
+		r.With(authHandler.RequirePermission("messaging.read")).Get("/wall", messageHandler.Wall)
 		r.With(authHandler.RequirePermission("messaging.read")).Get("/{messageID}", outboundMessageHandler.Get)
 		r.With(authHandler.RequirePermission("messaging.send")).Post("/", outboundMessageHandler.SendText)
 	})
