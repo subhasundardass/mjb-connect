@@ -18,8 +18,8 @@ function senderLabel(message: WallMessage) {
   const name = message.sender_name?.trim();
   if (name && !name.includes("@")) return name;
   const jid = message.sender_jid || name || "";
-  const number = jid.replace(/@(c\\.us|s\\.whatsapp\\.net)$/, "");
-  return /^\\d{8,15}$/.test(number) ? "+" + number : number || "Unknown sender";
+  const number = jid.replace(/@(c\.us|s\.whatsapp\.net)$/, "");
+  return /^\d{8,15}$/.test(number) ? "+" + number : number || "Unknown sender";
 }
 
 function WallRoute() {
@@ -31,7 +31,7 @@ function WallRoute() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
-  const [nextBefore, setNextBefore] = useState<number | null>(null);
+  const [nextBefore, setNextBefore] = useState<{ sentAt: string; id: number } | null>(null);
   const [hasMore, setHasMore] = useState(true);
 
   const query = useCallback(() => {
@@ -47,10 +47,10 @@ function WallRoute() {
     setError("");
     try {
       const params = new URLSearchParams(query());
-      if (append && nextBefore) params.set("before", String(nextBefore));
-      const result = await api.get<{ messages: WallMessage[]; next_before: number }>(`/messages/wall?${params.toString()}`);
+      if (append && nextBefore) { params.set("before_sent_at", nextBefore.sentAt); params.set("before_id", String(nextBefore.id)); }
+      const result = await api.get<{ messages: WallMessage[]; next_before_sent_at?: string | null; next_before_id?: number }>(`/messages/wall?${params.toString()}`);
       setItems((current) => append ? [...current, ...result.messages] : result.messages);
-      setNextBefore(result.next_before || null);
+      setNextBefore(result.next_before_sent_at && result.next_before_id ? { sentAt: result.next_before_sent_at, id: result.next_before_id } : null);
       setHasMore(result.messages.length === 50 && !!result.next_before);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load messages");
