@@ -211,17 +211,38 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	metadata, _ := json.Marshal(map[string]json.RawMessage{"media": msg.Media})
-	_, err = h.db.Exec(ctx, `INSERT INTO messages (
+	var messageID int64
+	err = h.db.QueryRow(ctx, `INSERT INTO messages (
 		organization_id, whatsapp_account_id, group_id, contact_id,
 		external_message_id, idempotency_key, chat_id, sender_jid, sender_name,
 		direction, message_type, body, sent_at, metadata, raw_payload
 	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'inbound',$10,$11,$12,$13::jsonb,$14::jsonb)
-	ON CONFLICT (whatsapp_account_id, idempotency_key) DO NOTHING`,
+	ON CONFLICT (whatsapp_account_id, idempotency_key) DO NOTHING
+	RETURNING id`,
 		organizationID, accountID, groupID, contactID, msg.ID, webhookIdempotencyKey(event),
 		chatID, nullString(senderJID), nullString(senderName), msg.Type, body,
-		time.Unix(msg.Timestamp, 0).UTC(), string(metadata), string(event.Data))
+		time.Unix(msg.Timestamp, 0).UTC(), string(metadata), string(event.Data)).Scan(&messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	if err != nil {
 		http.Error(w, "Could not store inbound message", http.StatusInternalServerError)
+		return
+	}
+	_, err = h.db.Exec(ctx, `INSERT INTO conversations (
+		organization_id,whatsapp_account_id,chat_id,group_id,contact_id,
+		last_message_id,last_message_at,unread_count,status
+	) VALUES ($1,$2,$3,$4,$5,$6,to_timestamp($7),1,'open')
+	ON CONFLICT (whatsapp_account_id,chat_id) DO UPDATE SET
+		group_id=COALESCE(EXCLUDED.group_id,conversations.group_id),
+		contact_id=COALESCE(EXCLUDED.contact_id,conversations.contact_id),
+		last_message_id=CASE WHEN conversations.last_message_at IS NULL OR EXCLUDED.last_message_at>=conversations.last_message_at THEN EXCLUDED.last_message_id ELSE conversations.last_message_id END,
+		last_message_at=GREATEST(COALESCE(conversations.last_message_at,EXCLUDED.last_message_at),EXCLUDED.last_message_at),
+		unread_count=conversations.unread_count+1,status='open',updated_at=NOW()`,
+		organizationID,accountID,chatID,groupID,contactID,messageID,msg.Timestamp)
+	if err != nil {
+		http.Error(w, "Could not update conversation inbox", http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusOK)
