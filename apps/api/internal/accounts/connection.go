@@ -178,8 +178,25 @@ func (h *ConnectionHandler) Disconnect(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, pgx.ErrNoRows) { accountJSON(w, http.StatusNotFound, map[string]string{"error":"WhatsApp account not found"}); return }
 	if err != nil { accountJSON(w, http.StatusBadRequest, map[string]string{"error":err.Error()}); return }
 	if a.sessionID != "" {
-		if err := h.openwa.StopSession(r.Context(), a.sessionID); err != nil {
-			accountJSON(w, http.StatusBadGateway, map[string]string{"error":"Could not stop OpenWA session"}); return
+		// A stopped session still retains its WhatsApp credentials. Start it first
+		// when needed so OpenWA can perform the protocol-level device unlink.
+		sessionStatus, statusErr := h.openwa.GetSessionStatus(r.Context(), a.sessionID)
+		if statusErr != nil {
+			log.Printf("OpenWA GetSessionStatus before logout failed (account_id=%d, session_id=%q): %v", a.id, a.sessionID, statusErr)
+			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not read OpenWA session before unlinking"})
+			return
+		}
+		if sessionStatus == "disconnected" || sessionStatus == "created" || sessionStatus == "failed" || sessionStatus == "error" {
+			if err := h.openwa.StartSession(r.Context(), a.sessionID); err != nil {
+				log.Printf("OpenWA StartSession before logout failed (account_id=%d, session_id=%q): %v", a.id, a.sessionID, err)
+				accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not restart the old WhatsApp session to unlink its device"})
+				return
+			}
+		}
+		if err := h.openwa.LogoutSession(r.Context(), a.sessionID); err != nil {
+			log.Printf("OpenWA LogoutSession failed (account_id=%d, session_id=%q): %v", a.id, a.sessionID, err)
+			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not unlink the old WhatsApp device. The account has not been marked disconnected; retry after checking the OpenWA session."})
+			return
 		}
 	}
 	_, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status='disconnected', updated_at=NOW() WHERE id=$1 AND organization_id=$2`, a.id, a.organizationID)
