@@ -77,6 +77,12 @@ func (c *Client) GetSession(ctx context.Context, sessionID string) (json.RawMess
 	return result, nil
 }
 
+func (c *Client) GetSessionStatus(ctx context.Context, sessionID string) (string, error) {
+	var result struct { Status string `json:"status"` }
+	if err := c.request(ctx, http.MethodGet, "/sessions/"+sessionID, nil, &result); err != nil { return "", err }
+	return strings.ToLower(result.Status), nil
+}
+
 func (c *Client) request(ctx context.Context, method, path string, body any, result any) error {
 	var reader io.Reader
 	if body != nil {
