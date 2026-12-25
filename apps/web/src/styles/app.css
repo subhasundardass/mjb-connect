@@ -20,3 +20,34 @@
 .contact-form small{font-size:10px;font-weight:400;color:#929eac}
 .contact-dialog-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:5px}
 @media(max-width:520px){.contact-modal{padding:10px}.contact-dialog{max-height:calc(100vh - 20px)}.contact-dialog-header,.contact-form{padding-left:16px;padding-right:16px}}
+
+.account-page-actions{display:flex;align-items:center;gap:8px}
+.account-help{display:flex;align-items:flex-start;gap:13px;padding:15px 17px;margin:0 0 24px;background:#eef7f3;border:1px solid #d8ebe2;border-radius:10px}
+.account-help-icon{width:36px;height:36px;flex:none;border-radius:9px;background:#dcefe6;color:#117b61;display:grid;place-items:center}
+.account-help strong{display:block;font-size:12px;color:#245342;margin:1px 0 5px}
+.account-help p{font-size:11px;line-height:1.6;color:#61796f;margin:0}
+.account-section-heading{display:flex;align-items:center;justify-content:space-between;margin:0 0 12px}
+.account-section-heading h2{font-size:14px;color:#263246;margin:0 0 4px}
+.account-section-heading p{font-size:10px;color:#8995a4;margin:0}
+.account-empty{min-height:250px;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:30px}
+.account-empty-icon{width:52px;height:52px;border-radius:15px;background:#e9f4ef;color:#16815e;display:grid;place-items:center;margin-bottom:12px}
+.account-empty h3{font-size:14px;color:#293548;margin:0 0 6px}
+.account-empty p{max-width:340px;font-size:11px;line-height:1.6;color:#8793a2;margin:0 0 16px}
+.account-card-meta{display:flex;flex-direction:column;gap:4px;color:#9aa4b1;font-size:9px;margin-top:12px}
+.account-card-bottom{gap:8px;flex-wrap:wrap}
+.account-connection-label{display:inline-flex;align-items:center;gap:5px;color:#98a3b0;font-size:10px}
+.account-connection-label.online{color:#16815e}
+.account-status-dot{width:6px;height:6px;border-radius:50%;background:#22a879;margin-right:4px}
+.account-notice{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#edf8f2;border:1px solid #d4eddf;border-radius:7px;color:#18724f;font-size:11px;margin-bottom:12px}
+.account-notice button{margin-left:auto;border:0;background:none;color:inherit;font-size:10px}
+.inline-error{display:flex;align-items:center;gap:8px}
+.inline-error button{margin-left:auto;float:none}
+.qr-heading-icon{width:42px;height:42px;margin:0 auto 12px;border-radius:12px;background:#e9f4ef;color:#16815e;display:grid;place-items:center}
+.qr-card{padding:26px 25px 22px}
+.qr-card p{line-height:1.6}
+.qr-card p b{color:#39475a}
+.qr-card img{width:232px;height:232px;padding:8px;border:1px solid #e8edf0;border-radius:8px;background:#fff}
+.qr-security-note{font-size:9px;line-height:1.5;color:#a16a35;background:#fff8ec;border-radius:6px;padding:8px;margin:2px 0 14px}
+.spin{animation:account-spin 1s linear infinite}
+@keyframes account-spin{to{transform:rotate(360deg)}}
+@media(max-width:760px){.account-page-actions{gap:5px}.account-page-actions .button{padding:0 8px;font-size:10px}.account-help{padding:12px}.account-card{min-width:0}}
