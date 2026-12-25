@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mjb-group/mjb-connect/internal/auth"
@@ -81,6 +80,32 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if event.Event != "message.received" {
+		status := ""
+		switch event.Event {
+		case "session.authenticated":
+			status = "connected"
+		case "session.disconnected":
+			status = "disconnected"
+		case "session.qr":
+			status = "connecting"
+		case "session.status":
+			var state struct { Status string `json:"status"` }
+			_ = json.Unmarshal(event.Data, &state)
+			switch strings.ToLower(state.Status) {
+			case "ready", "connected", "authenticated": status = "connected"
+			case "disconnected", "stopped": status = "disconnected"
+			case "initializing", "qr_ready", "authenticating", "qr", "connecting", "starting": status = "connecting"
+			case "failed", "error", "action_required": status = "error"
+			}
+		}
+		if status != "" {
+			if status == "connected" {
+				_, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status=$1,last_connected_at=NOW(),updated_at=NOW() WHERE openwa_session_id=$2`, status, event.SessionID)
+			} else {
+				_, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status=$1,updated_at=NOW() WHERE openwa_session_id=$2`, status, event.SessionID)
+			}
+			if err != nil { http.Error(w, "Could not update account status", http.StatusInternalServerError); return }
+		}
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -266,4 +291,3 @@ func messageJSON(w http.ResponseWriter, status int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-var _ = chi.URLParam
