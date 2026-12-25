@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mjb-group/mjb-connect/internal/auth"
+	"github.com/mjb-group/mjb-connect/internal/organization"
 	"github.com/mjb-group/mjb-connect/internal/users"
 	goredis "github.com/redis/go-redis/v9"
 )
@@ -20,6 +21,7 @@ func NewRouter(
 
 	authHandler := auth.NewHandler(db, secureCookies)
 	userHandler := users.NewHandler(db)
+	departmentHandler := organization.NewDepartmentHandler(db)
 
 	router.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{
@@ -68,6 +70,21 @@ func NewRouter(
 			r.With(authHandler.RequirePermission("users.manage")).
 				Post("/users", userHandler.CreateUser)
 		})
+	})
+
+
+	router.Route("/organization", func(r chi.Router) {
+		r.Use(authHandler.RequireAuth)
+		r.With(authHandler.RequirePermission("departments.read")).
+			Get("/departments", departmentHandler.ListDepartments)
+		r.With(authHandler.RequirePermission("departments.read")).
+			Get("/departments/{departmentID}", departmentHandler.GetDepartment)
+		r.With(authHandler.RequirePermission("departments.manage")).
+			Post("/departments", departmentHandler.CreateDepartment)
+		r.With(authHandler.RequirePermission("departments.manage")).
+			Put("/departments/{departmentID}", departmentHandler.UpdateDepartment)
+		r.With(authHandler.RequirePermission("departments.manage")).
+			Patch("/departments/{departmentID}/status", departmentHandler.UpdateDepartmentStatus)
 	})
 
 	return router
