@@ -18,12 +18,12 @@ import (
 )
 
 type webhookEvent struct {
-	Event          string       `json:"event"`
-	Timestamp      string       `json:"timestamp"`
-	SessionID      string       `json:"sessionId"`
-	IdempotencyKey string       `json:"idempotencyKey"`
-	DeliveryID     string       `json:"deliveryId"`
-	Data           messageData  `json:"data"`
+	Event          string      `json:"event"`
+	Timestamp      string      `json:"timestamp"`
+	SessionID      string      `json:"sessionId"`
+	IdempotencyKey string      `json:"idempotencyKey"`
+	DeliveryID     string      `json:"deliveryId"`
+	Data           messageData `json:"data"`
 }
 
 type messageData struct {
@@ -77,23 +77,23 @@ func main() {
 
 	isGroup := strings.HasSuffix(*chatID, "@g.us")
 	event := webhookEvent{
-		Event: "message.received",
-		Timestamp: now.Format(time.RFC3339Nano),
-		SessionID: *sessionID,
+		Event:          "message.received",
+		Timestamp:      now.Format(time.RFC3339Nano),
+		SessionID:      *sessionID,
 		IdempotencyKey: key,
-		DeliveryID: "delivery-" + key,
+		DeliveryID:     "delivery-" + key,
 		Data: messageData{
-			ID: externalID,
-			From: *sender,
-			To: "mjb-connect-simulator@c.us",
-			ChatID: *chatID,
-			Body: *body,
-			Type: "text",
+			ID:        externalID,
+			From:      *sender,
+			To:        "mjb-connect-simulator@c.us",
+			ChatID:    *chatID,
+			Body:      *body,
+			Type:      "text",
 			Timestamp: now.Unix(),
-			FromMe: false,
-			IsGroup: isGroup,
-			Kind: map[bool]string{true: "group", false: "individual"}[isGroup],
-			Author: *sender,
+			FromMe:    false,
+			IsGroup:   isGroup,
+			Kind:      map[bool]string{true: "group", false: "individual"}[isGroup],
+			Author:    *sender,
 		},
 	}
 	event.Data.Contact.Name = *senderName
