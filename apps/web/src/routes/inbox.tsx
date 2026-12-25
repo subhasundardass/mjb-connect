@@ -10,7 +10,7 @@ export const Route = createFileRoute("/inbox")({ component: InboxRoute });
 function contactLabel(chatID: string, groupID?: number | null) {
   if (groupID || chatID.endsWith("@g.us")) return chatID;
   const number = chatID.replace(/@(c\.us|s\.whatsapp\.net)$/, "");
-  return /^\\d{8,15}$/.test(number) ? "+" + number : number || chatID;
+  return /^\d{8,15}$/.test(number) ? "+" + number : number || chatID;
 }
 
 function messageSenderLabel(message: Message) {
@@ -18,7 +18,7 @@ function messageSenderLabel(message: Message) {
   if (name) return name;
   const jid = message.sender_jid?.trim() || "";
   const number = jid.replace(/@(c\.us|s\.whatsapp\.net)$/, "");
-  return /^\\d{8,15}$/.test(number) ? "+" + number : number;
+  return /^\d{8,15}$/.test(number) ? "+" + number : number;
 }
 
 function InboxRoute() {
