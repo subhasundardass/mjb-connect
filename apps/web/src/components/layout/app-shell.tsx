@@ -102,7 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="main-content">
         <div className="mobile-app-header">
           <div className="mobile-brand"><span className="brand-mark"><MessageCircle size={18} /></span><strong>MJB Connect</strong></div>
-          <div className="mobile-header-actions">{installPrompt && <button className="mobile-install-button" onClick={() => void installApp()}><Download size={14} /> Install</button>}<div className="mobile-user" title={user.name}>{initials(user.name)}</div></div>
+          <div className="mobile-header-actions">{installPrompt && <button className="mobile-install-button" onClick={() => void installApp()}><Download size={14} /> Install</button>}<button className="mobile-user" onClick={() => void logout()} title={`Sign out ${user.name}`} aria-label="Sign out">{initials(user.name)}</button></div>
         </div>
         {children}
       </main>
