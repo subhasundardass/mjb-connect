@@ -1,16 +1,19 @@
 package accounts
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -52,6 +55,38 @@ func (h *ConnectionHandler) loadAccount(r *http.Request) (accountConnection, err
 
 func (h *ConnectionHandler) configured() bool {
 	return h.openwa != nil && h.webhookURL != "" && h.webhookSecret != ""
+}
+
+func (h *ConnectionHandler) startSessionForLogout(ctx context.Context, sessionID string) error {
+	if err := h.openwa.StartSession(ctx, sessionID); err != nil {
+		return err
+	}
+
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.NewTimer(30 * time.Second)
+	defer timeout.Stop()
+
+	for {
+		status, err := h.openwa.GetSessionStatus(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+		switch status {
+		case "initializing", "qr_ready", "authenticating", "ready", "action_required":
+			return nil
+		case "failed", "error":
+			return fmt.Errorf("OpenWA session entered %q while restarting", status)
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timeout.C:
+			return fmt.Errorf("timed out waiting for OpenWA session to start")
+		case <-ticker.C:
+		}
+	}
 }
 
 func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
@@ -187,7 +222,7 @@ func (h *ConnectionHandler) Disconnect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if sessionStatus == "disconnected" || sessionStatus == "created" || sessionStatus == "failed" || sessionStatus == "error" {
-			if err := h.openwa.StartSession(r.Context(), a.sessionID); err != nil {
+			if err := h.startSessionForLogout(r.Context(), a.sessionID); err != nil {
 				log.Printf("OpenWA StartSession before logout failed (account_id=%d, session_id=%q): %v", a.id, a.sessionID, err)
 				accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not restart the old WhatsApp session to unlink its device"})
 				return
