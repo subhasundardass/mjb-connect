@@ -13,6 +13,7 @@ import (
 	"github.com/mjb-group/mjb-connect/internal/platform/database"
 	httpserver "github.com/mjb-group/mjb-connect/internal/platform/http"
 	"github.com/mjb-group/mjb-connect/internal/platform/logger"
+	"github.com/mjb-group/mjb-connect/internal/openwa"
 	redisclient "github.com/mjb-group/mjb-connect/internal/platform/redis"
 )
 
@@ -39,9 +40,14 @@ func main() {
 	}
 	defer redis.Close()
 
+	var openWAClient *openwa.Client
+	if cfg.OpenWABaseURL != "" {
+		openWAClient = openwa.NewClient(cfg.OpenWABaseURL, cfg.OpenWAAPIKey)
+	}
+
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpserver.NewRouter(db, redis, cfg.AppEnv == "production"),
+		Handler:           httpserver.NewRouter(db, redis, cfg.AppEnv == "production", openWAClient, cfg.OpenWAWebhookURL, cfg.OpenWAWebhookSecret),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
