@@ -6,6 +6,7 @@ import { initials } from "../../lib/utils";
 
 const navigation = [
   { to: "/inbox", label: "Inbox", icon: MessageCircle },
+  { to: "/wall", label: "Message Wall", icon: Activity },
   { to: "/contacts", label: "Contacts", icon: BookUser },
   { to: "/groups", label: "Groups", icon: Users },
   { to: "/accounts", label: "WhatsApp accounts", icon: Boxes },
