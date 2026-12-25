@@ -239,19 +239,19 @@ function GroupsRoute() {
             <tbody>
               {filtered.map((group) => (
                 <tr key={group.id}>
-                  <td>
+                  <td data-label="Group">
                     <strong>{group.subject}</strong>
                   </td>
-                  <td>{group.external_id}</td>
-                  <td>{group.account_name || "—"}</td>
-                  <td>
+                  <td data-label="WhatsApp ID">{group.external_id}</td>
+                  <td data-label="Account">{group.account_name || "—"}</td>
+                  <td data-label="Status">
                     <span className={group.status === "active" ? "pill-success" : "pill-muted"}>
                       {group.status}
                     </span>
                   </td>
-                  <td>{group.member_count ?? 0}</td>
+                  <td data-label="Members">{group.member_count ?? 0}</td>
                   {canManageGroups && (
-                    <td>
+                    <td data-label="Sync">
                       <button
                         className="button button-secondary"
                         onClick={() => void syncGroupMembers(group)}
@@ -264,7 +264,7 @@ function GroupsRoute() {
                     </td>
                   )}
                   {canAssign && (
-                    <td><button className="button button-secondary" onClick={() => void openGroupAccess(group)}>Manage access</button></td>
+                    <td data-label="Access"><button className="button button-secondary" onClick={() => void openGroupAccess(group)}>Manage access</button></td>
                   )}
                 </tr>
               ))}
