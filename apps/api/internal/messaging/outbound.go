@@ -220,6 +220,24 @@ func (h *OutboundHandler) SendText(w http.ResponseWriter, r *http.Request) {
 		messageJSON(w, http.StatusInternalServerError, map[string]string{"error":"WhatsApp accepted the message but MJB Connect could not update its record; retry with the same Idempotency-Key"})
 		return
 	}
+	_, err = h.db.Exec(ctx, `INSERT INTO conversations (
+		organization_id,whatsapp_account_id,chat_id,group_id,contact_id,
+		last_message_id,last_message_at,unread_count,status
+	) SELECT $1,$2,$3,g.id,ct.id,m.id,m.sent_at,0,'open'
+	FROM messages m
+	LEFT JOIN chat_groups g ON g.whatsapp_account_id=$2 AND g.external_id=$3
+	LEFT JOIN contacts ct ON ct.organization_id=$1 AND ct.phone_e164='+'||split_part($3,'@',1)
+	WHERE m.id=$4
+	ON CONFLICT (whatsapp_account_id,chat_id) DO UPDATE SET
+		group_id=COALESCE(EXCLUDED.group_id,conversations.group_id),
+		contact_id=COALESCE(EXCLUDED.contact_id,conversations.contact_id),
+		last_message_id=CASE WHEN conversations.last_message_at IS NULL OR EXCLUDED.last_message_at>=conversations.last_message_at THEN EXCLUDED.last_message_id ELSE conversations.last_message_id END,
+		last_message_at=GREATEST(COALESCE(conversations.last_message_at,EXCLUDED.last_message_at),EXCLUDED.last_message_at),
+		status='open',updated_at=NOW()`,user.OrganizationID,in.AccountID,in.ChatID,msg.ID)
+	if err != nil {
+		messageJSON(w, http.StatusInternalServerError, map[string]string{"error":"Message was sent but the conversation inbox could not be updated"})
+		return
+	}
 	messageJSON(w, http.StatusCreated, map[string]any{"message":msg})
 }
 
