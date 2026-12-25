@@ -1,6 +1,7 @@
 package messaging
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -188,7 +189,7 @@ func (h *OutboundHandler) SendText(w http.ResponseWriter, r *http.Request) {
 
 	// Use a bounded context. If the network outcome is uncertain, leave the row
 	// pending and let a retry with the same key ask OpenWA for its original result.
-	sendCtx, cancel := contextWithSendTimeout(ctx)
+	sendCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	result, err := h.openwa.SendText(sendCtx, sessionID, in.ChatID, in.Text, key)
 	if err != nil {
@@ -272,4 +273,97 @@ func digitsOnly(value string) bool {
 		if value[i] < '0' || value[i] > '9' { return false }
 	}
 	return value != ""
+}
+
+
+// handleOutboundSent persists sends made through the API, dashboard or linked phone.
+// It first matches an API-created pending row so the webhook and HTTP response do not
+// create two records for the same send.
+func (h *Handler) handleOutboundSent(r *http.Request, event delivery) error {
+	var msg struct {
+		ID string `json:"id"`
+		ChatID string `json:"chatId"`
+		Body string `json:"body"`
+		Type string `json:"type"`
+		Timestamp int64 `json:"timestamp"`
+		FromMe bool `json:"fromMe"`
+	}
+	if err := json.Unmarshal(event.Data, &msg); err != nil { return err }
+	if !msg.FromMe || msg.ID == "" || msg.ChatID == "" || msg.Timestamp <= 0 { return nil }
+	ctx := r.Context()
+	var accountID, organizationID int64
+	if err := h.db.QueryRow(ctx, `SELECT id, organization_id FROM whatsapp_accounts WHERE openwa_session_id=$1`, event.SessionID).Scan(&accountID, &organizationID); err != nil {
+		return err
+	}
+	if msg.Type == "" { msg.Type = "unknown" }
+	if len(msg.Type) > 30 { msg.Type = "unknown" }
+	raw, _ := json.Marshal(msg)
+	tag, err := h.db.Exec(ctx, `WITH candidate AS (
+		SELECT id FROM messages
+		WHERE whatsapp_account_id=$1 AND chat_id=$2 AND body=$3
+		  AND direction='outbound' AND status='pending' AND external_message_id=''
+		ORDER BY id DESC LIMIT 1 FOR UPDATE
+	)
+	UPDATE messages SET external_message_id=$4, status='sent', sent_at=to_timestamp($5),
+		raw_payload=$6::jsonb, error_message=NULL, updated_at=NOW()
+	WHERE id=(SELECT id FROM candidate)`,
+		accountID, msg.ChatID, msg.Body, msg.ID, msg.Timestamp, string(raw))
+	if err != nil { return err }
+	if tag.RowsAffected() > 0 { return nil }
+
+	_, err = h.db.Exec(ctx, `INSERT INTO messages (
+		organization_id, whatsapp_account_id, external_message_id, idempotency_key,
+		chat_id, direction, message_type, body, sent_at, status, metadata, raw_payload
+	) VALUES ($1,$2,$3,$4,$5,'outbound',$6,$7,to_timestamp($8),'sent','{}'::jsonb,$9::jsonb)
+	ON CONFLICT (whatsapp_account_id, external_message_id)
+	WHERE external_message_id <> '' DO NOTHING`,
+		organizationID, accountID, msg.ID, event.IdempotencyKey, msg.ChatID,
+		msg.Type, msg.Body, msg.Timestamp, string(raw))
+	return err
+}
+
+func (h *Handler) handleOutboundStatus(r *http.Request, event delivery) error {
+	var data struct {
+		ID string `json:"id"`
+		MessageID string `json:"messageId"`
+		ChatID string `json:"chatId"`
+		Status string `json:"status"`
+		Ack int `json:"ack"`
+	}
+	if err := json.Unmarshal(event.Data, &data); err != nil { return err }
+	messageID := data.MessageID
+	if messageID == "" { messageID = data.ID }
+	if messageID == "" { return nil }
+	status := strings.ToLower(strings.TrimSpace(data.Status))
+	if event.Event == "message.failed" { status = "failed" }
+	if status == "" {
+		switch data.Ack {
+		case 1: status = "sent"
+		case 2: status = "delivered"
+		case 3, 4: status = "read"
+		}
+	}
+	switch status {
+	case "sent", "server_ack": status = "sent"
+	case "delivered", "delivery": status = "delivered"
+	case "read", "played": status = "read"
+	case "failed": status = "failed"
+	default: return nil
+	}
+	_, err := h.db.Exec(r.Context(), `UPDATE messages SET
+		status=CASE
+			WHEN $4='failed' THEN 'failed'
+			WHEN status='read' THEN 'read'
+			WHEN $4='read' THEN 'read'
+			WHEN status='delivered' AND $4='sent' THEN 'delivered'
+			WHEN $4='delivered' THEN 'delivered'
+			WHEN status='pending' AND $4='sent' THEN 'sent'
+			ELSE status
+		END,
+		updated_at=NOW()
+		WHERE whatsapp_account_id=(SELECT id FROM whatsapp_accounts WHERE openwa_session_id=$1)
+		  AND external_message_id=$2 AND direction='outbound'
+		  AND ($3='' OR chat_id=$3)`,
+		event.SessionID, messageID, data.ChatID, status)
+	return err
 }
