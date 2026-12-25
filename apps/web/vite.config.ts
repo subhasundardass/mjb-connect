@@ -4,7 +4,7 @@ import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [tanstackStart(), viteReact(), tailwindcss()],
+ plugins: [tailwindcss(), tanstackStart(), viteReact()],
   server: {
     proxy: {
       "/api": {
