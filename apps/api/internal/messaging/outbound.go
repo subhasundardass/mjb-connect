@@ -362,7 +362,7 @@ func (h *Handler) handleOutboundStatus(r *http.Request, event delivery) error {
 		END,
 		updated_at=NOW()
 		WHERE whatsapp_account_id=(SELECT id FROM whatsapp_accounts WHERE openwa_session_id=$1)
-		  AND external_message_id=$2 AND direction='outbound'
+		  AND (external_message_id=$2 OR split_part(external_message_id,'_',3)=$2) AND direction='outbound'
 		  AND ($3='' OR chat_id=$3)`,
 		event.SessionID, messageID, data.ChatID, status)
 	return err
