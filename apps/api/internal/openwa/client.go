@@ -41,7 +41,7 @@ func (c *Client) RegisterWebhook(ctx context.Context, sessionID, url, secret str
 	var result struct { ID string `json:"id"` }
 	body := map[string]any{
 		"url": url,
-		"events": []string{"session.status", "session.authenticated", "session.disconnected", "session.qr"},
+		"events": []string{"session.status", "session.authenticated", "session.disconnected", "session.qr", "message.received"},
 		"secret": secret,
 		"retryCount": 3,
 	}
@@ -52,6 +52,18 @@ func (c *Client) RegisterWebhook(ctx context.Context, sessionID, url, secret str
 		return "", fmt.Errorf("OpenWA returned an empty webhook ID")
 	}
 	return result.ID, nil
+}
+
+
+func (c *Client) UpdateWebhook(ctx context.Context, sessionID, webhookID, url, secret string) error {
+	body := map[string]any{
+		"url": url,
+		"events": []string{"session.status", "session.authenticated", "session.disconnected", "session.qr", "message.received"},
+		"secret": secret,
+		"retryCount": 3,
+	}
+	path := "/sessions/" + url.PathEscape(sessionID) + "/webhooks/" + url.PathEscape(webhookID)
+	return c.request(ctx, http.MethodPut, path, body, nil)
 }
 
 func (c *Client) StartSession(ctx context.Context, sessionID string) error {
