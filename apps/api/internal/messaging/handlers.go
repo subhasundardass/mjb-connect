@@ -217,7 +217,7 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		direction, message_type, body, sent_at, metadata, raw_payload
 	) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'inbound',$10,$11,$12,$13::jsonb,$14::jsonb)
 	ON CONFLICT (whatsapp_account_id, idempotency_key) DO NOTHING`,
-		organizationID, accountID, groupID, contactID, msg.ID, event.IdempotencyKey,
+		organizationID, accountID, groupID, contactID, msg.ID, webhookIdempotencyKey(event),
 		chatID, nullString(senderJID), nullString(senderName), msg.Type, body,
 		time.Unix(msg.Timestamp, 0).UTC(), string(metadata), string(event.Data))
 	if err != nil {
@@ -316,4 +316,9 @@ func verifyOpenWASignature(raw []byte, signature, secret string) bool {
 	_, _ = mac.Write(raw)
 	expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	return hmac.Equal([]byte(signature), []byte(expected))
+}
+
+func webhookIdempotencyKey(event delivery) string {
+	sum := sha256.Sum256([]byte(event.Event + "\x00" + event.IdempotencyKey))
+	return event.Event + ":" + hex.EncodeToString(sum[:])
 }
