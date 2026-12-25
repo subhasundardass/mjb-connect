@@ -40,7 +40,7 @@ func (c *Client) CreateSession(ctx context.Context, name string) (string, error)
 func (c *Client) RegisterWebhook(ctx context.Context, sessionID, url, secret string) (string, error) {
 	var result struct { ID string `json:"id"` }
 	body := map[string]any{
-		"url": url,
+		"url": webhookURL,
 		"events": []string{"session.status", "session.authenticated", "session.disconnected", "session.qr", "message.received"},
 		"secret": secret,
 		"retryCount": 3,
@@ -55,7 +55,7 @@ func (c *Client) RegisterWebhook(ctx context.Context, sessionID, url, secret str
 }
 
 
-func (c *Client) UpdateWebhook(ctx context.Context, sessionID, webhookID, url, secret string) error {
+func (c *Client) UpdateWebhook(ctx context.Context, sessionID, webhookID, webhookURL, secret string) error {
 	body := map[string]any{
 		"url": url,
 		"events": []string{"session.status", "session.authenticated", "session.disconnected", "session.qr", "message.received"},
