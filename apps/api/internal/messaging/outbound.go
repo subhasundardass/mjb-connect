@@ -313,16 +313,34 @@ func (h *Handler) handleOutboundSent(r *http.Request, event delivery) error {
 	WHERE id=(SELECT id FROM candidate)`,
 		accountID, msg.ChatID, msg.Body, msg.ID, msg.Timestamp, string(raw))
 	if err != nil { return err }
-	if tag.RowsAffected() > 0 { return nil }
-
-	_, err = h.db.Exec(ctx, `INSERT INTO messages (
-		organization_id, whatsapp_account_id, external_message_id, idempotency_key,
-		chat_id, direction, message_type, body, sent_at, status, metadata, raw_payload
-	) VALUES ($1,$2,$3,$4,$5,'outbound',$6,$7,to_timestamp($8),'sent','{}'::jsonb,$9::jsonb)
-	ON CONFLICT (whatsapp_account_id, external_message_id)
-	WHERE external_message_id <> '' DO NOTHING`,
-		organizationID, accountID, msg.ID, webhookIdempotencyKey(event), msg.ChatID,
-		msg.Type, msg.Body, msg.Timestamp, string(raw))
+	if tag.RowsAffected() == 0 {
+		_, err = h.db.Exec(ctx, `INSERT INTO messages (
+			organization_id, whatsapp_account_id, external_message_id, idempotency_key,
+			chat_id, direction, message_type, body, sent_at, status, metadata, raw_payload
+		) VALUES ($1,$2,$3,$4,$5,'outbound',$6,$7,to_timestamp($8),'sent','{}'::jsonb,$9::jsonb)
+		ON CONFLICT (whatsapp_account_id, external_message_id)
+		WHERE external_message_id <> '' DO NOTHING`,
+			organizationID, accountID, msg.ID, webhookIdempotencyKey(event), msg.ChatID,
+			msg.Type, msg.Body, msg.Timestamp, string(raw))
+		if err != nil { return err }
+	}
+	var messageRowID int64
+	err = h.db.QueryRow(ctx, `SELECT id FROM messages WHERE whatsapp_account_id=$1 AND external_message_id=$2 AND direction='outbound'`,accountID,msg.ID).Scan(&messageRowID)
+	if err != nil { return err }
+	_, err = h.db.Exec(ctx, `INSERT INTO conversations (
+		organization_id,whatsapp_account_id,chat_id,group_id,contact_id,
+		last_message_id,last_message_at,unread_count,status
+	) SELECT $1,$2,$3,g.id,ct.id,m.id,m.sent_at,0,'open'
+	FROM messages m
+	LEFT JOIN chat_groups g ON g.whatsapp_account_id=$2 AND g.external_id=$3
+	LEFT JOIN contacts ct ON ct.organization_id=$1 AND ct.phone_e164='+'||split_part($3,'@',1)
+	WHERE m.id=$4
+	ON CONFLICT (whatsapp_account_id,chat_id) DO UPDATE SET
+		group_id=COALESCE(EXCLUDED.group_id,conversations.group_id),
+		contact_id=COALESCE(EXCLUDED.contact_id,conversations.contact_id),
+		last_message_id=CASE WHEN conversations.last_message_at IS NULL OR EXCLUDED.last_message_at>=conversations.last_message_at THEN EXCLUDED.last_message_id ELSE conversations.last_message_id END,
+		last_message_at=GREATEST(COALESCE(conversations.last_message_at,EXCLUDED.last_message_at),EXCLUDED.last_message_at),
+		status='open',updated_at=NOW()`,organizationID,accountID,msg.ChatID,messageRowID)
 	return err
 }
 
