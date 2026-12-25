@@ -353,14 +353,27 @@ func (h *Handler) Wall(w http.ResponseWriter, r *http.Request) {
 		}
 		accountID = n
 	}
-	before := int64(0)
-	if raw := r.URL.Query().Get("before"); raw != "" {
-		n, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || n < 1 {
-			messageJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid before cursor"})
+	var beforeSentAt *time.Time
+	var beforeID int64
+	rawBeforeTime := r.URL.Query().Get("before_sent_at")
+	rawBeforeID := r.URL.Query().Get("before_id")
+	if (rawBeforeTime == "") != (rawBeforeID == "") {
+		messageJSON(w, http.StatusBadRequest, map[string]string{"error": "Both before_sent_at and before_id are required"})
+		return
+	}
+	if rawBeforeTime != "" {
+		parsed, err := time.Parse(time.RFC3339Nano, rawBeforeTime)
+		if err != nil {
+			messageJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid before_sent_at cursor"})
 			return
 		}
-		before = n
+		id, err := strconv.ParseInt(rawBeforeID, 10, 64)
+		if err != nil || id < 1 {
+			messageJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid before_id cursor"})
+			return
+		}
+		beforeSentAt = &parsed
+		beforeID = id
 	}
 	limit := 50
 	if raw := r.URL.Query().Get("limit"); raw != "" {
@@ -385,7 +398,7 @@ func (h *Handler) Wall(w http.ResponseWriter, r *http.Request) {
 		AND ($3=0 OR m.whatsapp_account_id=$3)
 		AND ($4='' OR m.direction=$4)
 		AND ($5='' OR m.body ILIKE '%'||$5||'%' OR m.sender_name ILIKE '%'||$5||'%' OR m.sender_jid ILIKE '%'||$5||'%' OR m.chat_id ILIKE '%'||$5||'%' OR g.subject ILIKE '%'||$5||'%' OR c.display_name ILIKE '%'||$5||'%')
-		AND ($6=0 OR m.id<$6)
+		AND ($6::timestamptz IS NULL OR (m.sent_at,m.id)<($6::timestamptz,$7::bigint))
 		AND ((m.group_id IS NULL AND m.chat_id NOT LIKE '%@g.us') OR EXISTS (
 			SELECT 1 FROM chat_groups gx
 			WHERE gx.id=COALESCE(m.group_id,(SELECT gg.id FROM chat_groups gg WHERE gg.whatsapp_account_id=m.whatsapp_account_id AND gg.external_id=m.chat_id LIMIT 1))
@@ -395,15 +408,16 @@ func (h *Handler) Wall(w http.ResponseWriter, r *http.Request) {
 				OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$8)
 			)
 		))
-		ORDER BY m.sent_at DESC,m.id DESC LIMIT $7`,
-		user.OrganizationID, chatID, accountID, direction, search, before, limit, user.ID)
+		ORDER BY m.sent_at DESC,m.id DESC LIMIT $8`,
+		user.OrganizationID, chatID, accountID, direction, search, beforeSentAt, beforeID, limit, user.ID)
 	if err != nil {
 		messageJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not load message wall"})
 		return
 	}
 	defer rows.Close()
 	items := make([]map[string]any, 0, limit)
-	var nextBefore int64
+	var nextBeforeSentAt *time.Time
+	var nextBeforeID int64
 	for rows.Next() {
 		var id, accID int64
 		var groupID, contactID *int64
@@ -418,13 +432,14 @@ func (h *Handler) Wall(w http.ResponseWriter, r *http.Request) {
 			"group_id":groupID,"contact_id":contactID,"sender_jid":senderJID,"sender_name":senderName,
 			"direction":dir,"type":typ,"body":body,"status":status,"sent_at":sentAt,
 		})
-		nextBefore = id
+		nextBeforeSentAt = &sentAt
+		nextBeforeID = id
 	}
 	if rows.Err() != nil {
 		messageJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not read message wall"})
 		return
 	}
-	messageJSON(w, http.StatusOK, map[string]any{"messages":items,"limit":limit,"next_before":nextBefore})
+	messageJSON(w, http.StatusOK, map[string]any{"messages":items,"limit":limit,"next_before_sent_at":nextBeforeSentAt,"next_before_id":nextBeforeID})
 }
 
 func nullString(value string) any {
