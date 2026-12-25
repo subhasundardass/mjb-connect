@@ -195,7 +195,10 @@ func (h *Handler) SetArchive(w http.ResponseWriter,r *http.Request) {
 	dec:=json.NewDecoder(http.MaxBytesReader(w,r.Body,2048));if err:=dec.Decode(&in);err!=nil{respond(w,400,"Invalid archive payload");return}
 	status:="open";if in.Archived{status="archived"}
 	ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
-	tag,err:=h.db.Exec(ctx,`UPDATE conversations SET status=$1,updated_at=NOW() WHERE id=$2 AND organization_id=$3`,status,id,user.OrganizationID)
+	tag,err:=h.db.Exec(ctx,`UPDATE conversations SET status=$1,updated_at=NOW() WHERE id=$2 AND organization_id=$3 AND (conversations.group_id IS NULL AND conversations.chat_id NOT LIKE '%@g.us' OR EXISTS (
+		SELECT 1 FROM chat_groups gx WHERE gx.id=COALESCE(conversations.group_id,(SELECT gg.id FROM chat_groups gg WHERE gg.whatsapp_account_id=conversations.whatsapp_account_id AND gg.external_id=conversations.chat_id LIMIT 1)) AND gx.organization_id=conversations.organization_id
+		AND (EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$4 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=conversations.organization_id)) OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$4))
+	))`,status,id,user.OrganizationID,user.ID)
 	if err!=nil{respond(w,500,"Could not update conversation");return};if tag.RowsAffected()==0{respond(w,404,"Conversation not found");return}
 	jsonResponse(w,200,map[string]any{"status":status,"conversation_id":id})
 }
