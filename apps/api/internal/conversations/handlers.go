@@ -143,10 +143,6 @@ func (h *Handler) SetArchive(w http.ResponseWriter,r *http.Request) {
 func parseID(w http.ResponseWriter,s string)(int64,bool){id,err:=strconv.ParseInt(s,10,64);if err!=nil||id<1{respond(w,400,"Invalid conversation ID");return 0,false};return id,true}
 func respond(w http.ResponseWriter,status int,message string){jsonResponse(w,status,map[string]string{"error":message})}
 func jsonResponse(w http.ResponseWriter,status int,data any){w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_ = json.NewEncoder(w).Encode(data)}
-, ''), '') FROM messages mn WHERE mn.whatsapp_account_id=c.whatsapp_account_id AND mn.chat_id=c.chat_id AND mn.direction='inbound' ORDER BY mn.sent_at DESC,mn.id DESC LIMIT 1),regexp_replace(c.chat_id, '@(c\\.us|s\\.whatsapp\\.net)
-	c.assigned_user_id,COALESCE(u.name,''),c.department_id,COALESCE(d.name,''),
-	c.status,c.unread_count,c.last_message_id,COALESCE(m.body,''),COALESCE(m.direction,''),
-	c.last_message_at,c.updated_at`
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	user, ok := auth.UserFromContext(r.Context()); if !ok { respond(w,401,"Authentication required"); return }
