@@ -84,7 +84,8 @@ func(h *Handler)List(w http.ResponseWriter,r *http.Request){
  rows,err:=h.db.Query(ctx,`SELECT `+groupSelect+` FROM chat_groups g JOIN whatsapp_accounts a ON a.id=g.whatsapp_account_id
  WHERE g.organization_id=$1 AND ($2=0 OR g.whatsapp_account_id=$2) AND ($3='all' OR g.status=$3)
  AND ($4='' OR g.subject ILIKE '%'||$4||'%' OR a.name ILIKE '%'||$4||'%')
- ORDER BY g.subject,g.id LIMIT $5 OFFSET $6`,u.OrganizationID,accountID,status,search,limit,offset)
+ AND (EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$7 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=$1)) OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=g.id AND uga.user_id=$7))
+ ORDER BY g.subject,g.id LIMIT $5 OFFSET $6`,u.OrganizationID,accountID,status,search,limit,offset,u.ID)
  if err!=nil{respond(w,500,"Could not load groups");return};defer rows.Close()
  out:=make([]Group,0);for rows.Next(){g,e:=scan(rows);if e!=nil{respond(w,500,"Could not read groups");return};out=append(out,g)}
  if rows.Err()!=nil{respond(w,500,"Could not read groups");return}
@@ -93,7 +94,7 @@ func(h *Handler)List(w http.ResponseWriter,r *http.Request){
 func(h *Handler)Get(w http.ResponseWriter,r *http.Request){
  u,ok:=auth.UserFromContext(r.Context());if !ok{respond(w,401,"Authentication required");return};id,ok:=idParam(w,chi.URLParam(r,"groupID"));if !ok{return}
  ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
- g,e:=scan(h.db.QueryRow(ctx,`SELECT `+groupSelect+` FROM chat_groups g JOIN whatsapp_accounts a ON a.id=g.whatsapp_account_id WHERE g.id=$1 AND g.organization_id=$2`,id,u.OrganizationID))
+ g,e:=scan(h.db.QueryRow(ctx,`SELECT `+groupSelect+` FROM chat_groups g JOIN whatsapp_accounts a ON a.id=g.whatsapp_account_id WHERE g.id=$1 AND g.organization_id=$2 AND (EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$3 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=$2)) OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=g.id AND uga.user_id=$3))`,id,u.OrganizationID,u.ID))
  if errors.Is(e,pgx.ErrNoRows){respond(w,404,"Group not found");return};if e!=nil{respond(w,500,"Could not load group");return};jsonResponse(w,200,map[string]any{"group":g})
 }
 func(h *Handler)SyncMembers(w http.ResponseWriter,r *http.Request){
@@ -101,7 +102,7 @@ func(h *Handler)SyncMembers(w http.ResponseWriter,r *http.Request){
  if h.openwa==nil{respond(w,503,"OpenWA integration is not configured");return}
  ctx,cancel:=context.WithTimeout(r.Context(),45*time.Second);defer cancel()
  var a accountSession;var jid string
- err:=h.db.QueryRow(ctx,`SELECT g.whatsapp_account_id,COALESCE(a.openwa_session_id,''),g.organization_id,a.status,g.external_id FROM chat_groups g JOIN whatsapp_accounts a ON a.id=g.whatsapp_account_id WHERE g.id=$1 AND g.organization_id=$2`,id,u.OrganizationID).Scan(&a.AccountID,&a.SessionID,&a.OrganizationID,&a.Status,&jid)
+ err:=h.db.QueryRow(ctx,`SELECT g.whatsapp_account_id,COALESCE(a.openwa_session_id,''),g.organization_id,a.status,g.external_id FROM chat_groups g JOIN whatsapp_accounts a ON a.id=g.whatsapp_account_id WHERE g.id=$1 AND g.organization_id=$2 AND (EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$3 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=$2)) OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=g.id AND uga.user_id=$3))`,id,u.OrganizationID,u.ID).Scan(&a.AccountID,&a.SessionID,&a.OrganizationID,&a.Status,&jid)
  if errors.Is(err,pgx.ErrNoRows){respond(w,404,"Group not found");return};if err!=nil{respond(w,500,"Could not load group");return}
  if a.SessionID==""||a.Status!="connected"{respond(w,409,"Connect the WhatsApp account before syncing members");return}
  detail,err:=h.openwa.GetGroup(ctx,a.SessionID,jid);if err!=nil{respond(w,502,"Could not retrieve group details from OpenWA");return}
@@ -164,7 +165,7 @@ func contactPhoneFromJID(jid string) (string, bool) {
 func(h *Handler)Members(w http.ResponseWriter,r *http.Request){
  u,ok:=auth.UserFromContext(r.Context());if !ok{respond(w,401,"Authentication required");return};id,ok:=idParam(w,chi.URLParam(r,"groupID"));if !ok{return}
  ctx,cancel:=context.WithTimeout(r.Context(),8*time.Second);defer cancel()
- var exists bool;err:=h.db.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM chat_groups WHERE id=$1 AND organization_id=$2)`,id,u.OrganizationID).Scan(&exists)
+ var exists bool;err:=h.db.QueryRow(ctx,`SELECT EXISTS(SELECT 1 FROM chat_groups g WHERE g.id=$1 AND g.organization_id=$2 AND (EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$3 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=$2)) OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=g.id AND uga.user_id=$3)))`,id,u.OrganizationID,u.ID).Scan(&exists)
  if err!=nil{respond(w,500,"Could not verify group");return};if !exists{respond(w,404,"Group not found");return}
  rows,err:=h.db.Query(ctx,`SELECT id,contact_id,external_jid,COALESCE(display_name,''),is_admin,joined_at,left_at FROM group_members WHERE group_id=$1 AND left_at IS NULL ORDER BY is_admin DESC,display_name,external_jid`,id)
  if err!=nil{respond(w,500,"Could not load group members");return};defer rows.Close()
