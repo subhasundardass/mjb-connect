@@ -102,7 +102,7 @@ function InboxPage() {
     <div className="inbox-page">
       <header className="page-topbar"><div><p className="eyebrow">MESSAGING</p><h1>Inbox</h1><p className="muted">Manage customer and group conversations in one place.</p></div><button className="button button-secondary"><Plus size={16} /> New conversation</button></header>
       {error && <div className="inline-error">{error}<button onClick={() => setError("")}>Dismiss</button></div>}
-      <section className="inbox-workspace">
+      <section className={selected ? "inbox-workspace has-selection" : "inbox-workspace no-selection"}>
         <aside className="conversation-panel">
           <div className="conversation-heading"><div><strong>Conversations</strong><span>{conversations.length} loaded</span></div><button className="icon-button" title="Filters"><Filter size={17} /></button></div>
           <div className="search-box"><Search size={16} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search conversations" /></div>
@@ -118,7 +118,7 @@ function InboxPage() {
         </aside>
         <section className="chat-panel">
           {selected ? <>
-            <header className="chat-header"><div className="contact-avatar large">{initials(selected.title)}</div><div className="chat-contact"><strong>{selected.title}</strong><span>{selected.group_id ? selected.chat_id : contactLabel(selected.chat_id)} · {selected.account_name}</span></div><div className="chat-actions"><button className="icon-button" title="Call"><Phone size={17} /></button><button className="icon-button" title="More"><MoreHorizontal size={19} /></button></div></header>
+            <header className="chat-header"><button className="mobile-chat-back" onClick={() => setSelected(null)} aria-label="Back to conversations"><ArrowLeft size={19} /></button><div className="contact-avatar large">{initials(selected.title)}</div><div className="chat-contact"><strong>{selected.title}</strong><span>{selected.group_id ? selected.chat_id : contactLabel(selected.chat_id)} · {selected.account_name}</span></div><div className="chat-actions"><button className="icon-button" title="Call"><Phone size={17} /></button><button className="icon-button" title="More"><MoreHorizontal size={19} /></button></div></header>
             <div className="chat-context"><span><span className="status-dot" /> {selected.status === "open" ? "Open conversation" : "Archived"}</span><span>{selected.assigned_user_name ? `Assigned to ${selected.assigned_user_name}` : "Unassigned"}</span></div>
             <div className="message-list">
               <div className="date-divider"><span>Conversation history</span></div>
