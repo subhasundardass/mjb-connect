@@ -56,35 +56,74 @@ func (h *ConnectionHandler) configured() bool {
 
 func (h *ConnectionHandler) Connect(w http.ResponseWriter, r *http.Request) {
 	if !h.configured() {
-		accountJSON(w, http.StatusServiceUnavailable, map[string]string{"error":"OpenWA integration is not configured"})
+		accountJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "OpenWA integration is not configured"})
 		return
 	}
 	a, err := h.loadAccount(r)
-	if errors.Is(err, pgx.ErrNoRows) { accountJSON(w, http.StatusNotFound, map[string]string{"error":"WhatsApp account not found"}); return }
-	if err != nil { accountJSON(w, http.StatusBadRequest, map[string]string{"error":err.Error()}); return }
+	if errors.Is(err, pgx.ErrNoRows) {
+		accountJSON(w, http.StatusNotFound, map[string]string{"error": "WhatsApp account not found"})
+		return
+	}
+	if err != nil {
+		accountJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 
 	if a.sessionID == "" {
 		a.sessionID, err = h.openwa.CreateSession(r.Context(), "mjb-"+strconv.FormatInt(a.id, 10)+"-"+a.sessionKey)
-		if err != nil { accountJSON(w, http.StatusBadGateway, map[string]string{"error":"Could not create OpenWA session"}); return }
+		if err != nil {
+			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not create OpenWA session"})
+			return
+		}
 		if _, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET openwa_session_id=$1, updated_at=NOW() WHERE id=$2 AND organization_id=$3`, a.sessionID, a.id, a.organizationID); err != nil {
-			accountJSON(w, http.StatusInternalServerError, map[string]string{"error":"Could not save OpenWA session"}); return
+			accountJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not save OpenWA session"})
+			return
 		}
 	}
+
+	sessionStatus, err := h.openwa.GetSessionStatus(r.Context(), a.sessionID)
+	if err != nil {
+		accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not read OpenWA session status"})
+		return
+	}
+	running := sessionStatus == "initializing" || sessionStatus == "qr_ready" ||
+		sessionStatus == "authenticating" || sessionStatus == "ready" ||
+		sessionStatus == "action_required"
+	if !running {
+		if _, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status='connecting', updated_at=NOW() WHERE id=$1 AND organization_id=$2`, a.id, a.organizationID); err != nil {
+			accountJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not update account status"})
+			return
+		}
+		if err = h.openwa.StartSession(r.Context(), a.sessionID); err != nil {
+			_, _ = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status='error', updated_at=NOW() WHERE id=$1`, a.id)
+			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not start OpenWA session"})
+			return
+		}
+	}
+
+	// OpenWA requires a running session before its webhook can be registered.
 	if a.webhookID == "" {
 		a.webhookID, err = h.openwa.RegisterWebhook(r.Context(), a.sessionID, h.webhookURL, h.webhookSecret)
-		if err != nil { accountJSON(w, http.StatusBadGateway, map[string]string{"error":"Could not register OpenWA webhook"}); return }
+		if err != nil {
+			accountJSON(w, http.StatusBadGateway, map[string]string{"error": "Could not register OpenWA webhook"})
+			return
+		}
 		if _, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET openwa_webhook_id=$1, updated_at=NOW() WHERE id=$2 AND organization_id=$3`, a.webhookID, a.id, a.organizationID); err != nil {
-			accountJSON(w, http.StatusInternalServerError, map[string]string{"error":"Could not save OpenWA webhook"}); return
+			accountJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not save OpenWA webhook"})
+			return
 		}
 	}
-	if _, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status='connecting', updated_at=NOW() WHERE id=$1 AND organization_id=$2`, a.id, a.organizationID); err != nil {
-		accountJSON(w, http.StatusInternalServerError, map[string]string{"error":"Could not update account status"}); return
+
+	if sessionStatus == "ready" {
+		_, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status='connected', last_connected_at=NOW(), updated_at=NOW() WHERE id=$1 AND organization_id=$2`, a.id, a.organizationID)
+	} else {
+		_, err = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status='connecting', updated_at=NOW() WHERE id=$1 AND organization_id=$2`, a.id, a.organizationID)
 	}
-	if err = h.openwa.StartSession(r.Context(), a.sessionID); err != nil {
-		_, _ = h.db.Exec(r.Context(), `UPDATE whatsapp_accounts SET status='error', updated_at=NOW() WHERE id=$1`, a.id)
-		accountJSON(w, http.StatusBadGateway, map[string]string{"error":"Could not start OpenWA session"}); return
+	if err != nil {
+		accountJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not update account status"})
+		return
 	}
-	accountJSON(w, http.StatusAccepted, map[string]any{"account_id":a.id, "status":"connecting"})
+	accountJSON(w, http.StatusAccepted, map[string]any{"account_id": a.id, "status": sessionStatus})
 }
 
 func (h *ConnectionHandler) QR(w http.ResponseWriter, r *http.Request) {
