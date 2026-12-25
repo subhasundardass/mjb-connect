@@ -22,6 +22,11 @@ function GroupsRoute() {
   const [accessGroup, setAccessGroup] = useState<ChatGroup | null>(null);
   const [assignedUserIDs, setAssignedUserIDs] = useState<number[]>([]);
   const [savingAccess, setSavingAccess] = useState(false);
+  const [categories, setCategories] = useState<{ id: number; name: string; group_count: number }[]>([]);
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [showCategories, setShowCategories] = useState(false);
+  const [savingCategory, setSavingCategory] = useState(false);
 
   async function loadGroups() {
     const result = await api.get<{ groups: ChatGroup[] }>("/groups?limit=100");
@@ -46,6 +51,10 @@ function GroupsRoute() {
           }
         }
         const allowed = permissionResult.permissions.includes("groups.assign");
+        if (permissionResult.permissions.includes("groups.categories.manage")) {
+          const categoryResult = await api.get<{ categories: { id: number; name: string; group_count: number }[] }>("/groups/categories");
+          if (active) setCategories(categoryResult.categories);
+        }
         setCanAssign(allowed);
         setCanManageGroups(permissionResult.permissions.includes("groups.manage"));
         if (allowed) {
@@ -112,6 +121,38 @@ function GroupsRoute() {
     }
   }
 
+  async function changeGroupCategory(group: ChatGroup, value: string) {
+    setError(""); setMessage("");
+    try {
+      await api.patch(`/groups/${group.id}/category`, { category_id: value ? Number(value) : null });
+      await loadGroups();
+      const result = await api.get<{ categories: { id: number; name: string; group_count: number }[] }>("/groups/categories");
+      setCategories(result.categories);
+      setMessage(`Category updated for ${group.subject}.`);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not update group category"); }
+  }
+
+  async function createCategory() {
+    if (!newCategoryName.trim() || savingCategory) return;
+    setSavingCategory(true); setError("");
+    try {
+      await api.post("/groups/categories", { name: newCategoryName.trim() });
+      const result = await api.get<{ categories: { id: number; name: string; group_count: number }[] }>("/groups/categories");
+      setCategories(result.categories); setNewCategoryName(""); setMessage("Category created.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not create category"); }
+    finally { setSavingCategory(false); }
+  }
+
+  async function deleteCategory(category: { id: number; name: string }) {
+    if (!window.confirm(`Delete category “${category.name}”? Groups will become Uncategorised; their access permissions will not change.`)) return;
+    setError("");
+    try {
+      await api.delete(`/groups/categories/${category.id}`);
+      setCategories((current) => current.filter((item) => item.id !== category.id));
+      await loadGroups(); setMessage(`Category ${category.name} deleted.`);
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not delete category"); }
+  }
+
   async function syncGroupMembers(group: ChatGroup) {
     if (syncingGroupID !== null) return;
     setError("");
@@ -135,7 +176,8 @@ function GroupsRoute() {
 
   const connectedAccounts = accounts.filter((account) => account.status === "connected");
   const filtered = items.filter((item) =>
-    [item.subject, item.external_id, item.account_name]
+    (categoryFilter === "all" || (categoryFilter === "uncategorised" ? !item.category_id : String(item.category_id) === categoryFilter)) &&
+    [item.subject, item.external_id, item.account_name, item.category_name]
       .join(" ")
       .toLowerCase()
       .includes(search.toLowerCase()),
@@ -242,7 +284,7 @@ function GroupsRoute() {
                   <td data-label="Group">
                     <strong>{group.subject}</strong>
                   </td>
-                  <td data-label="WhatsApp ID">{group.external_id}</td>
+                  <td data-label="Category">{canAssign ? <select aria-label={`Category for ${group.subject}`} value={group.category_id ? String(group.category_id) : ""} onChange={(event) => void changeGroupCategory(group, event.target.value)} style={{ maxWidth: 170, height: 32, border: "1px solid #dce2e9", borderRadius: 7, padding: "0 7px", background: "#fff", fontSize: 11 }}><option value="">Uncategorised</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select> : <span className="pill-muted">{group.category_name || "Uncategorised"}</span>}</td>\n                  <td data-label="WhatsApp ID">{group.external_id}</td>
                   <td data-label="Account">{group.account_name || "—"}</td>
                   <td data-label="Status">
                     <span className={group.status === "active" ? "pill-success" : "pill-muted"}>
@@ -279,7 +321,7 @@ function GroupsRoute() {
             </div>
           ) : null}
         </div>
-        {accessGroup && (
+        {showCategories && (\n          <div className="contact-modal" role="presentation" onClick={() => setShowCategories(false)}>\n            <section className="contact-dialog" role="dialog" aria-modal="true" aria-labelledby="group-categories-title" onClick={(event) => event.stopPropagation()}>\n              <header className="contact-dialog-header"><div><p className="eyebrow">GROUP ORGANISATION</p><h2 id="group-categories-title">Manage categories</h2><p className="muted">Categories organise groups only; they never change employee access.</p></div><button className="icon-button" onClick={() => setShowCategories(false)} aria-label="Close">×</button></header>\n              <div style={{ display: "flex", gap: 8, padding: "16px 20px" }}><input value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} placeholder="New category name" maxLength={60} style={{ flex: 1, minWidth: 0, height: 38, border: "1px solid #dce2e9", borderRadius: 7, padding: "0 10px", fontSize: 12 }} /><button className="button button-primary" onClick={() => void createCategory()} disabled={!newCategoryName.trim() || savingCategory}>{savingCategory ? "Saving..." : "Add"}</button></div>\n              <div className="group-access-list" style={{ margin: "0 20px 18px", maxHeight: "45vh" }}>{categories.map((category) => <div key={category.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "11px 12px", borderBottom: "1px solid #edf0f3" }}><span style={{ fontSize: 12, color: "#344054", fontWeight: 650 }}>{category.name}<small style={{ display: "block", color: "#8793a2", fontWeight: 400, marginTop: 3 }}>{category.group_count} groups</small></span><button className="button button-secondary button-small" onClick={() => void deleteCategory(category)}>Delete</button></div>)}{categories.length === 0 && <div className="table-empty">No categories yet. Add your first category above.</div>}</div>\n            </section>\n          </div>\n        )}\n        {accessGroup && (
           <div className="contact-modal" role="presentation" onClick={() => setAccessGroup(null)}>
             <section className="contact-dialog group-access-dialog" role="dialog" aria-modal="true" aria-labelledby="group-access-title" onClick={(event) => event.stopPropagation()}>
               <header className="contact-dialog-header">
