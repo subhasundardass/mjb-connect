@@ -42,7 +42,7 @@ function InboxPage() {
       const result = await api.get<{ conversations: Conversation[] }>(`/conversations?status=${filter}&limit=60&search=${encodeURIComponent(search)}`);
       setConversations(result.conversations);
       const requestedChat = new URLSearchParams(window.location.search).get("chat_id");
-      setSelected((current) => current ? result.conversations.find((item) => item.id === current.id) ?? current : (requestedChat ? result.conversations.find((item) => item.chat_id === requestedChat) : undefined) ?? result.conversations[0] ?? null);
+      setSelected((current) => current ? result.conversations.find((item) => item.id === current.id) ?? current : (requestedChat ? result.conversations.find((item) => item.chat_id === requestedChat) : undefined) ?? (window.matchMedia("(max-width: 760px)").matches ? null : result.conversations[0] ?? null));
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load inbox"); }
     finally { setLoading(false); }
   }, [filter, search]);
