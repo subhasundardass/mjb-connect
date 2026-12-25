@@ -10,6 +10,7 @@ import (
 	"github.com/mjb-group/mjb-connect/internal/auth"
 	"github.com/mjb-group/mjb-connect/internal/contacts"
 	"github.com/mjb-group/mjb-connect/internal/organization"
+	"github.com/mjb-group/mjb-connect/internal/openwa"
 	"github.com/mjb-group/mjb-connect/internal/users"
 	goredis "github.com/redis/go-redis/v9"
 )
@@ -18,6 +19,9 @@ func NewRouter(
 	db *pgxpool.Pool,
 	redis *goredis.Client,
 	secureCookies bool,
+	openWAClient *openwa.Client,
+	openWAWebhookURL string,
+	openWAWebhookSecret string,
 ) http.Handler {
 	router := chi.NewRouter()
 
@@ -26,6 +30,9 @@ func NewRouter(
 	departmentHandler := organization.NewDepartmentHandler(db)
 	contactHandler := contacts.NewHandler(db)
 	accountHandler := accounts.NewHandler(db)
+	connectionHandler := accounts.NewConnectionHandler(db, openWAClient, openWAWebhookURL, openWAWebhookSecret)
+
+	router.Post("/webhooks/openwa", connectionHandler.Webhook)
 
 	router.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -80,6 +87,10 @@ func NewRouter(
 		r.With(authHandler.RequirePermission("accounts.read")).Get("/{accountID}", accountHandler.Get)
 		r.With(authHandler.RequirePermission("accounts.manage")).Post("/", accountHandler.Create)
 		r.With(authHandler.RequirePermission("accounts.manage")).Put("/{accountID}", accountHandler.Update)
+		r.With(authHandler.RequirePermission("accounts.manage")).Post("/{accountID}/connect", connectionHandler.Connect)
+		r.With(authHandler.RequirePermission("accounts.manage")).Get("/{accountID}/qr", connectionHandler.QR)
+		r.With(authHandler.RequirePermission("accounts.read")).Get("/{accountID}/connection", connectionHandler.Status)
+		r.With(authHandler.RequirePermission("accounts.manage")).Post("/{accountID}/disconnect", connectionHandler.Disconnect)
 	})
 
 	return router
