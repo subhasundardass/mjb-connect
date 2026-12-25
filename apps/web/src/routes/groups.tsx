@@ -14,7 +14,8 @@ function GroupsRoute() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);\n  const [syncingGroupID, setSyncingGroupID] = useState<number | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncingGroupID, setSyncingGroupID] = useState<number | null>(null);
 
   async function loadGroups() {
     const result = await api.get<{ groups: ChatGroup[] }>("/groups?limit=100");
@@ -183,7 +184,8 @@ function GroupsRoute() {
                 <th>Group</th>
                 <th>WhatsApp ID</th>
                 <th>Account</th>
-                <th>Status</th>\n                <th>Members / Contacts</th>
+                <th>Status</th>
+                <th>Members / Contacts</th>
               </tr>
             </thead>
             <tbody>
