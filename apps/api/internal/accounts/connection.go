@@ -45,7 +45,7 @@ func (h *ConnectionHandler) loadAccount(r *http.Request) (accountConnection, err
 	err = h.db.QueryRow(r.Context(), `SELECT id,
 		COALESCE(openwa_session_id, ''), COALESCE(openwa_webhook_id, ''), organization_id
 		FROM whatsapp_accounts WHERE id=$1 AND organization_id=$2`, id, user.OrganizationID).
-		Scan(&a.id, &a.sessionKey, &a.sessionID, &a.webhookID, &a.organizationID)
+		Scan(&a.id, &a.sessionID, &a.webhookID, &a.organizationID)
 	return a, err
 }
 
