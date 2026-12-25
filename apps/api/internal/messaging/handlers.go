@@ -279,6 +279,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		FROM messages WHERE organization_id=$1 AND chat_id=$2 ` + `AND ((messages.group_id IS NULL AND messages.chat_id NOT LIKE '%@g.us') OR EXISTS (
 		SELECT 1 FROM chat_groups gx
 		WHERE gx.id=COALESCE(messages.group_id,(SELECT gg.id FROM chat_groups gg WHERE gg.whatsapp_account_id=messages.whatsapp_account_id AND gg.external_id=messages.chat_id LIMIT 1))
+		AND gx.organization_id=messages.organization_id
 		AND (
 			EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$3 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=messages.organization_id))
 			OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$3)
@@ -388,6 +389,7 @@ func (h *Handler) Wall(w http.ResponseWriter, r *http.Request) {
 		AND ((m.group_id IS NULL AND m.chat_id NOT LIKE '%@g.us') OR EXISTS (
 			SELECT 1 FROM chat_groups gx
 			WHERE gx.id=COALESCE(m.group_id,(SELECT gg.id FROM chat_groups gg WHERE gg.whatsapp_account_id=m.whatsapp_account_id AND gg.external_id=m.chat_id LIMIT 1))
+			AND gx.organization_id=m.organization_id
 			AND (
 				EXISTS (SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id=ur.role_id JOIN role_permissions rp ON rp.role_id=ro.id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=$8 AND p.code='groups.access_all' AND (ro.organization_id IS NULL OR ro.organization_id=m.organization_id))
 				OR EXISTS (SELECT 1 FROM user_group_access uga WHERE uga.group_id=gx.id AND uga.user_id=$8)
